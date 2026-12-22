@@ -197,4 +197,3 @@
 {"ASMR_GRAIN", {L"FILM GRAIN", L"GRAIN DE FILM", L"FILMKORN", L"GRANA PELLICOLA", L"GRANULA\x00c7" L"\x00c3" L"O", L"\x0417" L"\x0415" L"\x0420" L"\x041d" L"\x041e" L" \x041f" L"\x041b" L"\x0415" L"\x041d" L"\x041a" L"\x0418" L"", L"GRANO DE PEL\x00cd" L"CULA"}},
 {"ASMR_CAM_SHAKE", {L"CAMERA SHAKE", L"SECOUSSES CAM\x00c9" L"RA", L"KAMERAWACKELN", L"TREMOLIO CAMERA", L"TREMOR DA C\x00c2" L"MERA", L"\x0422" L"\x0420" L"\x042f" L"\x0421" L"\x041a" L"\x0410" L" \x041a" L"\x0410" L"\x041c" L"\x0415" L"\x0420" L"\x042b" L"", L"SACUDIDA DE C\x00c1" L"MARA"}},
 {"ASMR_TAA_SMAA", {L"TAA + SMAA", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},
-{"ASMR_N_16384", {L"16384", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr}},

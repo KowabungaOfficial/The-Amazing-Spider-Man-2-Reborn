@@ -95,6 +95,7 @@ void SettingsLoad() {
     s.aa = 3;
     if (s.aaMode < 0 || s.aaMode > 8) s.aaMode = 8;
     if (!(s.taaSharp >= 0.f && s.taaSharp <= 1.f)) s.taaSharp = 0.5f;
+    if (s.shadowRes > 8192) s.shadowRes = 8192;
     g_cfg = s;
     if (!exists) SettingsSave();
 }

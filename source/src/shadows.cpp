@@ -27,7 +27,7 @@ int ShadowMapWanted() {
 }
 static bool ShadowSizeInstall() {
     const int sz = ShadowMapWanted();
-    if (sz != 1024 && sz != 2048 && sz != 4096 && sz != 8192 && sz != 16384) return false;
+    if (sz != 1024 && sz != 2048 && sz != 4096 && sz != 8192) return false;
     static const uint32_t at[8] = {0x6b0535, 0x6b053c, 0x6b0543, 0x6b054a, 0x6b24ef, 0x6b24f6, 0x6b24fd, 0x6b2504};
     static const uint32_t was[4] = {0x400, 0x800, 0x1000, 0x2000};
     for (int i = 0; i < 8; ++i) {

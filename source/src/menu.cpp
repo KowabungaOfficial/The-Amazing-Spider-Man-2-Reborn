@@ -360,8 +360,8 @@ static void TabGraphics() {
     ComboI("Texture filtering", &g_cfg.aniso, af, afv, 5);
     static const char* sd[] = {"Low", "Medium", "High", "Very High"}; static const int sdv[] = {1, 2, 3, 4};
     ComboI("Shadow detail", &g_cfg.shadowDetail, sd, sdv, 4);
-    static const char* sr[] = {"Automatic", "1024", "2048", "4096", "8192", "16384"}; static const int srv[] = {0, 1024, 2048, 4096, 8192, 16384};
-    ComboI("Shadow resolution", &g_cfg.shadowRes, sr, srv, 6, "Size of the shadow map. Automatic goes by shadow detail: 1024 to 8192. 16384 needs about 1 GB of graphics memory by itself.");
+    static const char* sr[] = {"Automatic", "1024", "2048", "4096", "8192"}; static const int srv[] = {0, 1024, 2048, 4096, 8192};
+    ComboI("Shadow resolution", &g_cfg.shadowRes, sr, srv, 5, "Size of the shadow map. Automatic goes by shadow detail: 1024 to 8192.");
     RestartTag();
     static const char* lmh[] = {"Low", "Medium", "High"}; static const int lmhv[] = {1, 2, 3};
     static const char* lmhv4[] = {"Low", "Medium", "High", "Very High"}; static const int lmhv4v[] = {1, 2, 3, 4};

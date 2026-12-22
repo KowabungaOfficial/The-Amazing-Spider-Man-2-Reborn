@@ -110,8 +110,8 @@ Graphics
     TAA sharpness, fog, anti-aliasing and the Web Rush overlay
 
 Shadows
-  - Shadow resolution up to 16384 (AUTO follows the shadow quality, up to
-    8192). In 1.01 this setting had no effect
+  - Shadow resolution up to 8192 (AUTO follows the shadow quality). In 1.01
+    this setting had no effect
   - SHADOW DISTANCE: the sun's detailed shadows reach further, and the
     furthest ones too (NORMAL is the game's own, FAR is the default,
     MAXIMUM reaches furthest)

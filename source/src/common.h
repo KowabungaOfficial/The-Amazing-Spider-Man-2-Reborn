@@ -71,7 +71,7 @@ struct Settings {
     int screenFxFit  = 1;      // the Web Rush view (inside the mask) drawn with the game's own FOV, filling wide screens
     int webRushOverlay = 1;    // the Web Rush view (tinted mask and lenses) shown
     int hudEdges     = 1;      // on a screen wider than 16:9: the HUD's side pieces at the screen's edges (0: in the middle 16:9)
-    int shadowRes     = 0;     // the shadow map: 0 by the shadow quality (1024 to 8192), else 1024 / 2048 / 4096 / 8192 / 16384
+    int shadowRes     = 0;     // the shadow map: 0 by the shadow quality (1024 to 8192), else 1024 / 2048 / 4096 / 8192
     int shadowPlus    = 1;     // smoother shadow edges, detail further out, shadows of small things (shadows.cpp)
     int shadowDist    = 1;     // how far the sun's shadows go: 0 the game's, 1 far, 2 very far
     int fog           = 1;     // the game's distance fog

@@ -131,7 +131,7 @@ static const Item kGraphics[] = {
     {"ASMR_SHADOW_QUALITY", [](Choice* c) { C(c[0], 1, "ASMR_LOW"); C(c[1], 2, "ASMR_MEDIUM"); C(c[2], 3, "ASMR_HIGH"); C(c[3], 4, "ASMR_VERY_HIGH"); return 4; },
         [] { return g_cfg.shadowDetail; }, [](int v) { g_cfg.shadowDetail = v; return Custom(); }},
     {"ASMR_SHADOW_RES", [](Choice* c) { C(c[0], 0, "ASMR_AUTO"); C(c[1], 1024, "ASMR_N_1024"); C(c[2], 2048, "ASMR_N_2048"); C(c[3], 4096, "ASMR_N_4096");
-                                        C(c[4], 8192, "ASMR_N_8192"); C(c[5], 16384, "ASMR_N_16384"); return 6; },
+                                        C(c[4], 8192, "ASMR_N_8192"); return 5; },
         [] { return g_cfg.shadowRes; }, [](int v) { g_cfg.shadowRes = v; return true; }},
     {"ASMR_SHADOW_DIST", [](Choice* c) { C(c[0], 0, "ASMR_NORMAL"); C(c[1], 1, "ASMR_FAR"); C(c[2], 2, "ASMR_MAXIMUM"); return 3; },
         [] { return g_cfg.shadowDist; }, [](int v) { g_cfg.shadowDist = v; return false; }},

@@ -31,7 +31,7 @@ Features
 - **Render scale:** 50 to 200%.
 - **Smooth cutscenes and lip sync:** cutscenes move by the frame time, steered to stay in step with their soundtrack, with a Lip sync setting.
 - **Anti-aliasing:** TAA (the default), Temporal SMAA, SMAA (Low to Ultra), FXAA Ultra or FXAA, drawn before the HUD so text and icons stay sharp. TAA follows the camera and every moving character, car and object, looks after wires, fences and railings, and uses SMAA Ultra where a spot was just uncovered. TAA has a sharpness setting, and all of them work together with any render scale.
-- **Shadows:** shadow resolution up to 16384, a shadow distance setting, and smoother edges for the shadows of the sun, lamps and point lights, at the game's own softness.
+- **Shadows:** shadow resolution up to 8192, a shadow distance setting, and smoother edges for the shadows of the sun, lamps and point lights, at the game's own softness.
 - **Overall look:** one switch between the game's ORIGINAL look and the mod's IMPROVED one.
 - **LOAD GAME and copies of the autosave:** the main menu reads CONTINUE, LOAD GAME, NEW GAME, SETTINGS, CREDITS, QUIT GAME. The mod keeps the current autosave and the two before it in `ASM2Reborn/saves`; LOAD GAME lists them with their dates and plays from the one you choose.
 - **QUIT GAME in the pause menu:** below QUIT, with the game's own "Do you want to quit?" box.
