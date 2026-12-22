@@ -1076,5 +1076,116 @@
   "ru": "ПРЕДЕЛЬНОЕ",
   "es": "EXTREMA",
   "pt": "EXTREMA"
+ },
+ "ASMR_LOOK": {
+  "en": "OVERALL LOOK",
+  "fr": "ASPECT GÉNÉRAL",
+  "de": "GESAMTBILD",
+  "it": "ASPETTO GENERALE",
+  "ru": "ОБЩИЙ ВИД",
+  "es": "ASPECTO GENERAL",
+  "pt": "ASPECTO GERAL"
+ },
+ "ASMR_ORIGINAL": {
+  "en": "ORIGINAL",
+  "fr": "ORIGINAL",
+  "de": "ORIGINAL",
+  "it": "ORIGINALE",
+  "ru": "ОРИГИНАЛ",
+  "es": "ORIGINAL",
+  "pt": "ORIGINAL"
+ },
+ "ASMR_IMPROVED": {
+  "en": "IMPROVED",
+  "fr": "AMÉLIORÉ",
+  "de": "VERBESSERT",
+  "it": "MIGLIORATO",
+  "ru": "УЛУЧШЕННЫЙ",
+  "es": "MEJORADO",
+  "pt": "MELHORADO"
+ },
+ "ASMR_SHADOW_DIST": {
+  "en": "SHADOW DISTANCE",
+  "fr": "DISTANCE OMBRES",
+  "de": "SCHATTENWEITE",
+  "it": "DISTANZA OMBRE",
+  "ru": "ДАЛЬНОСТЬ ТЕНЕЙ",
+  "es": "DISTANCIA SOMBRAS",
+  "pt": "DISTÂNCIA SOMBRAS"
+ },
+ "ASMR_SHADOW_PLUS": {
+  "en": "SMOOTH SHADOWS",
+  "fr": "OMBRES LISSÉES",
+  "de": "GLATTE SCHATTEN",
+  "it": "OMBRE MORBIDE",
+  "ru": "СГЛАЖ. ТЕНИ",
+  "es": "SOMBRAS SUAVIZADAS",
+  "pt": "SOMBRAS SUAVES"
+ },
+ "ASMR_FAR": {
+  "en": "FAR",
+  "fr": "GRANDE",
+  "de": "WEIT",
+  "it": "LONTANA",
+  "ru": "ДАЛЕКО",
+  "es": "LEJOS",
+  "pt": "LONGE"
+ },
+ "ASMR_MAXIMUM": {
+  "en": "MAXIMUM",
+  "fr": "MAXIMUM",
+  "de": "MAXIMUM",
+  "it": "MASSIMA",
+  "ru": "МАКСИМУМ",
+  "es": "MÁXIMA",
+  "pt": "MÁXIMA"
+ },
+ "ASMR_FOG": {
+  "en": "FOG",
+  "fr": "BROUILLARD",
+  "de": "NEBEL",
+  "it": "NEBBIA",
+  "ru": "ТУМАН",
+  "es": "NIEBLA",
+  "pt": "NEVOEIRO"
+ },
+ "ASMR_COLOR_GRADE": {
+  "en": "COLOR GRADING",
+  "fr": "ÉTALONNAGE",
+  "de": "FARBSTIMMUNG",
+  "it": "CORREZ. COLORE",
+  "ru": "ЦВЕТОКОРРЕКЦИЯ",
+  "es": "CORREC. DE COLOR",
+  "pt": "CORREÇÃO DE COR"
+ },
+ "ASMR_GRAIN": {
+  "en": "FILM GRAIN",
+  "fr": "GRAIN DE FILM",
+  "de": "FILMKORN",
+  "it": "GRANA PELLICOLA",
+  "ru": "ЗЕРНО ПЛЕНКИ",
+  "es": "GRANO DE PELÍCULA",
+  "pt": "GRANULAÇÃO"
+ },
+ "ASMR_CAM_SHAKE": {
+  "en": "CAMERA SHAKE",
+  "fr": "SECOUSSES CAMÉRA",
+  "de": "KAMERAWACKELN",
+  "it": "TREMOLIO CAMERA",
+  "ru": "ТРЯСКА КАМЕРЫ",
+  "es": "SACUDIDA DE CÁMARA",
+  "pt": "TREMOR DA CÂMERA"
+ },
+ "ASMR_TAA_SMAA": {
+  "en": "TAA + SMAA",
+  "fr": "TAA + SMAA",
+  "de": "TAA + SMAA",
+  "it": "TAA + SMAA",
+  "ru": "TAA + SMAA",
+  "es": "TAA + SMAA",
+  "pt": "TAA + SMAA"
+ },
+ "ASMR_N_16384": {
+  "en": "16384"
  }
 }

@@ -157,6 +157,28 @@ static void __fastcall Hk_PitchOld(uint8_t* self, void* edx, uint8_t* state, flo
     if (share < 1.f) *(float*)(state + 0x24c) = before + (*(float*)(state + 0x24c) - before) * share;
 }
 
+// Camera shake (blows, crashes, explosions). Whatever starts one, the camera's own object is told through 0x104541b0
+// with {kind, mode, seconds, blend, layer}; the kinds pick the clips cam_mov_camerashake_additives_*, and kind 0 is the
+// game's own "noshake" clip. With CAMERA SHAKE off every kind becomes that one.
+typedef void (__fastcall* Shake_t)(uint8_t* self, void*, int* p);
+static Shake_t o_Shake;
+int g_shakes = 0;                                         // debug: how many the game asked for
+static void __fastcall Hk_Shake(uint8_t* self, void* edx, int* p) {
+    if (p && p[0]) { ++g_shakes; if (g_cfg.dbgRemote) Log("Camera shake: kind %d mode %d, %.2f s, layer %d%s", p[0], p[1], *(float*)&p[2], p[4], g_cfg.cameraShake ? "" : " (off)"); }
+    if (p && p[0] && !g_cfg.cameraShake) {
+        int q[64]; memcpy(q, p, 20); q[0] = 0;
+        o_Shake(self, edx, q);
+        return;
+    }
+    o_Shake(self, edx, p);
+}
+// Debug (remote command "shake"): one of the game's own shakes, sent the way the game does.
+void ShakeTest(int kind, float seconds) {
+    struct { int kind, mode; float s, blend; int layer; } p = {kind, 0, seconds, 0.01f, 0};
+    uint32_t* t = *(uint32_t**)GL(0x105f7578);
+    ((void (__cdecl*)(int, int, uint32_t, void*, int, int, int))(uintptr_t)t[9])(*(int*)GL(0x106f3d40), 0, 0x1d0534a4, &p, 0x14, -1, 0);
+}
+
 void CameraInstall(HMODULE gameLogic) {
     if (!gl || !gameLogic) return;
     static bool once = false; if (once) return; once = true;
@@ -173,5 +195,6 @@ void CameraInstall(HMODULE gameLogic) {
                  CodeHook(GL(0x102e3f70), (void*)&Hk_CtorGround, (void**)&o_CtorGround, "older ground camera made") &&
                  CodeHook(GL(0x1022da10), (void*)&AsmrCamTurnOld, &g_camTurnOld, "older camera auto-centering") &&
                  CodeHook(GL(0x1022dcb0), (void*)&Hk_PitchOld, (void**)&o_PitchOld, "older camera auto-centering, up and down");
-    Log("Camera options: cameras in parts %s, older cameras %s", parts ? "ready" : "not available", older ? "ready" : "not available");
+    bool shake = starts(0x104541b0, {0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8, 0x51, 0x53}) && CodeHook(GL(0x104541b0), (void*)&Hk_Shake, (void**)&o_Shake, "camera shake");
+    Log("Camera options: cameras in parts %s, older cameras %s, shake %s", parts ? "ready" : "not available", older ? "ready" : "not available", shake ? "ready" : "not available");
 }

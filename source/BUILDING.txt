@@ -5,17 +5,20 @@ Cross-compiled on Linux with MinGW-w64 (i686-w64-mingw32-g++, C++17).
 Dependencies (./get-deps.sh downloads the first three into deps/; build.sh
 also takes IMGUI, MH and SDL from the environment; SMAA is in src/smaa):
   Dear ImGui 1.91.9b   https://github.com/ocornut/imgui
-  SDL2 2.32.10 (MinGW, static, i686)  https://github.com/libsdl-org/SDL
+  SDL 3.4.22 (static, i686)  https://github.com/libsdl-org/SDL
   MinHook (6c159f4)    https://github.com/TsudaKageyu/minhook
   DXVK 3.2.1           https://github.com/doitsujin/dxvk  (d3d9 only, built
                        separately; the built d3d9.dll is in ASM2Reborn/dxvk)
   SMAA (71c806a)       https://github.com/iryoku/smaa  (MIT)
 
-Run ./get-deps.sh, then ./build.sh. It writes out/d3d9.dll.
+Run ./get-deps.sh, then ./build.sh. It writes out/d3d9.dll. SDL 3 has no
+ready-made static library for MinGW, so get-deps.sh builds it from its source
+and also needs cmake and ninja.
 
-The code comes from The Amazing Spider-Man Reborn, whose BUILDING.txt has the
-notes on the anti-aliasing, post-processing and controller code that both
-share: https://github.com/KowabungaOfficial/The-Amazing-Spider-Man-Reborn
+The release's ASM2Reborn/cache holds the mod's shaders compiled by
+d3dcompiler_47 on Windows, named by a hash of their source: a changed shader
+gets a new name and is compiled at the first start (TAA's takes about 90 s,
+in the background).
 
 
 The two programs
@@ -77,6 +80,24 @@ patches.cpp
   Fades         0x6D8050 draws one plain rectangle of the flat layer, in
                 pixels. One across the whole canvas is given the whole
                 picture.
+shadows.cpp
+  The sun's shadows are four maps in the quarters of one square texture
+  (0x716A70 lays them out, 0x6F0360 draws into them): in the city they end at
+  5, 25, 175 and 499 m. The mod moves the first two twice as far out at the
+  same detail, puts the third between its neighbours, lets the last go
+  further, and draws smaller things into them (0x406960 has worked out the
+  scene's 34 settings before). Scenes with fewer maps keep their own layout.
+  The map's size is picked at 0x6B051D and 0x6B24D7. The mod's filters take
+  the place of the game's four reads for the sun, lamps and point lights.
+  Draw distances: 0x798EB6 (a layer is loaded) and 0x799870 (a script changes
+  one) multiply a layer's distances by the setting.
+postfx.cpp, motion.cpp
+  TAA and Temporal SMAA run on the picture before the HUD's first draw. The
+  mod's own draws are marked (g_modDraw): one of them was once taken for the
+  HUD's first, and TAA ran at the end of the frame without a history. The
+  notes above TAA's shader say how it works. motion.cpp draws every character
+  and moving object once more into a picture of where each point was a frame
+  ago (old bones from a vertex texture, objects told apart by mesh and place).
 cutscene.cpp
   Story cutscenes are found by Gamelogic.dll's CutscenePlayer objects, loading
   screens by HUDLoadingScreen. The hand-over from a flight over the city to
@@ -86,7 +107,9 @@ cutscene.cpp
 camera.cpp
   Auto-centering: the game turns the camera, then none, half or all of that
   turn is kept for the cameras on foot (the fight cameras never turn). Standing distance:
-  the idle camera's distance is set to the moving one's.
+  the idle camera's distance is set to the moving one's. Camera shake: every
+  shake goes through Gamelogic.dll 0x104541B0 ({kind, mode, seconds, blend,
+  layer}); off turns the kind into 0, the game's "noshake".
 shaders.cpp
   Shaders are told apart by the names in their constant tables, and a few by
   the hash of their bytecode. HUD at the screen's edges: the HUD's cameras get
@@ -101,6 +124,9 @@ shaders.cpp
   back, and the kept picture behind PAUSE in a cutscene fills the screen
   (UiView). The darkening behind boxes is a plane a little larger than 16:9
   and is made to cover other shapes (WideDim).
+  Color grading, film grain and motion blur are switches in the final mix's
+  shader constants (PostFXMain), fog is the w of the fog color (c24), and the
+  light shafts' draws are told by their constant table.
   Lens flares are told by their textures; the sun's is a set of sprites
   within 10 m of the camera (SunFlare). The Web Rush view (the mask) is told
   by its shaders and widened or left out (ScreenOverlay).
@@ -114,6 +140,7 @@ d3d.cpp
   window the game's SetCursorPosition is left out: it hands over a place in
   the window, DXVK takes it for one on the screen, and the pointer crept up.
 input.cpp
+  Pads the game cannot read (all but Xbox's) come through SDL 3.
   Back is held back for 110 ms, as it may be the start of Back + Start, and
   is then shown for at least 150 ms: the game misses shorter presses.
 saves.cpp, nativemenu.cpp, pausemenu.cpp
@@ -134,6 +161,11 @@ to an address), "probe 1" (speed.bin: each step's length and, with
 dbgCutsceneProbe=1, the cutscene clock), "rec <name> [fps] [width]" and
 "recstop" (recprobe.cpp: the game's own sound and small pictures on one
 clock), and "chain <file>" (starts the game again and reads that file next).
+"taainfo" (does TAA have its history, how many objects have motion),
+"taadbg" (its debug views), "taaref <n>" (the average of n frames, to compare
+with), "gprof" (time on the graphics card), "freeze 1" (the game stands still
+for comparisons), "crop" (a part at full size), "looks 0/1", "shake",
+"camvar", "world", "sdlpad 1/2" (a DualSense or Switch Pro made in software).
 dbgLanguage sets the game's language; the numbers are in common.h.
 
 tools/ has the scripts that read the game's packages (pkz_unpack.py,

@@ -54,7 +54,7 @@ static void LoadReal() {
         CreateDirectoryW(logs.c_str(), nullptr);
         SetEnvironmentVariableW(L"DXVK_CONFIG_FILE", conf.c_str());
         SetEnvironmentVariableW(L"DXVK_LOG_PATH", logs.c_str());
-        SetEnvironmentVariableW(L"DXVK_LOG_LEVEL", L"warn");
+        SetEnvironmentVariableW(L"DXVK_LOG_LEVEL", g_cfg.dbgPerf ? L"info" : L"warn");
         // A restart from the menu hands its environment on: what was set here for an earlier run goes again.
         if (!g_cfg.dxvkHud && GetEnvironmentVariableW(L"ASMR_HUD", nullptr, 0)) SetEnvironmentVariableW(L"DXVK_HUD", nullptr);
         SetEnvironmentVariableW(L"ASMR_HUD", g_cfg.dxvkHud ? L"1" : nullptr);
@@ -107,7 +107,7 @@ static void InstallAll() {
         GetModuleHandleW(L"dinput8.dll") ? "loaded" : "not loaded");
     RemoteInstall();
     if (!g_cfg.dbgNoDiag) DiagInstall();
-    if (!g_cfg.dbgNoPatches) PatchesInstall();
+    if (!g_cfg.dbgNoPatches) { PatchesInstall(); ShadowsInstall(); }
     if (!g_cfg.dbgNoInput)   InputInstall();
     if (!g_cfg.dbgNoWindow)  WindowInstall();
     if (!g_cfg.dbgNoMisc)    MiscInstall();

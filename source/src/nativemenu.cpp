@@ -109,7 +109,8 @@ static const Item kVideo[] = {
     // TAA's sharpness, 0 to 100% (shown with every choice; it only does something with TAA)
     {"ASMR_TAA_SHARPNESS", [](Choice* c) { for (int i = 0; i <= 10; ++i) { char k[24]; snprintf(k, 24, "ASMR_P_%d", i * 10); C(c[i], i * 10, k); } return 11; },
         [] { return (int)lroundf(g_cfg.taaSharp * 10.f) * 10; }, [](int v) { g_cfg.taaSharp = v / 100.f; return false; }},
-    {"ASMR_MOTION_BLUR", OnOff, [] { return g_cfg.motionBlur; }, [](int v) { g_cfg.motionBlur = v; return true; }},
+    {"ASMR_TAA_SMAA", OnOff, [] { return g_cfg.taaSmaa; }, [](int v) { g_cfg.taaSmaa = v; return false; }},
+    {"ASMR_MOTION_BLUR", OnOff, [] { return g_cfg.motionBlur; }, [](int v) { g_cfg.motionBlur = v; return false; }},
     {"ASMR_DOF", OnOff, [] { return g_cfg.dof; }, [](int v) { g_cfg.dof = v; return false; }},
     {"ASMR_BLOOM", OnOff, [] { return g_cfg.bloom; }, [](int v) { g_cfg.bloom = v; return false; }},
     {"ASMR_VIGNETTE", OnOff, [] { return (int)(g_cfg.vignetteOn && g_cfg.vignette > 0.001f); },
@@ -117,7 +118,10 @@ static const Item kVideo[] = {
     {"ASMR_CHROMA", OnOff, [] { return (int)(g_cfg.chromaOn && g_cfg.chroma > 0.001f); },
         [](int v) { g_cfg.chromaOn = v; if (v && g_cfg.chroma <= 0.001f) g_cfg.chroma = 0.25f; return false; }},
 };
+// The whole look at once: as the game draws it by itself, or with the mod's improvements (SettingsLook).
 static const Item kGraphics[] = {
+    {"ASMR_LOOK", [](Choice* c) { C(c[0], 0, "ASMR_ORIGINAL"); C(c[1], 1, "ASMR_IMPROVED"); C(c[2], 2, "ASMR_CUSTOM"); return 3; },
+        [] { return SettingsLookNow(); }, [](int v) { if (v < 2) { SettingsLook(v); PatchesUpdate(); } return v < 2; }},
     {"ASMR_PRESET", [](Choice* c) { C(c[0], 0, "ASMR_VERY_LOW"); C(c[1], 1, "ASMR_LOW"); C(c[2], 2, "ASMR_MEDIUM"); C(c[3], 3, "ASMR_HIGH");
                                      C(c[4], 4, "ASMR_AMAZING"); C(c[5], 5, "ASMR_CUSTOM"); return 6; },
         [] { return g_cfg.preset; }, [](int v) { if (v <= 4) SettingsApplyPreset(v); else g_cfg.preset = 5; return true; }},
@@ -127,15 +131,20 @@ static const Item kGraphics[] = {
     {"ASMR_SHADOW_QUALITY", [](Choice* c) { C(c[0], 1, "ASMR_LOW"); C(c[1], 2, "ASMR_MEDIUM"); C(c[2], 3, "ASMR_HIGH"); C(c[3], 4, "ASMR_VERY_HIGH"); return 4; },
         [] { return g_cfg.shadowDetail; }, [](int v) { g_cfg.shadowDetail = v; return Custom(); }},
     {"ASMR_SHADOW_RES", [](Choice* c) { C(c[0], 0, "ASMR_AUTO"); C(c[1], 1024, "ASMR_N_1024"); C(c[2], 2048, "ASMR_N_2048"); C(c[3], 4096, "ASMR_N_4096");
-                                        C(c[4], 8192, "ASMR_N_8192"); return 5; },
+                                        C(c[4], 8192, "ASMR_N_8192"); C(c[5], 16384, "ASMR_N_16384"); return 6; },
         [] { return g_cfg.shadowRes; }, [](int v) { g_cfg.shadowRes = v; return true; }},
+    {"ASMR_SHADOW_DIST", [](Choice* c) { C(c[0], 0, "ASMR_NORMAL"); C(c[1], 1, "ASMR_FAR"); C(c[2], 2, "ASMR_MAXIMUM"); return 3; },
+        [] { return g_cfg.shadowDist; }, [](int v) { g_cfg.shadowDist = v; return false; }},
+    {"ASMR_SHADOW_PLUS", OnOff, [] { return g_cfg.shadowPlus; }, [](int v) { g_cfg.shadowPlus = v; return false; }},
     {"ASMR_AO", [](Choice* c) { C(c[0], 0, "ASMR_OFF"); C(c[1], 1, "ASMR_LOW"); C(c[2], 3, "ASMR_HIGH"); return 3; },
         [] { return g_cfg.ssao; }, [](int v) { g_cfg.ssao = v; Custom(); return false; }},
-    {"ASMR_LIGHT_SHAFTS", LowMedHigh, [] { return g_cfg.lightShafts; }, [](int v) { g_cfg.lightShafts = v; Custom(); return false; }},
+    {"ASMR_LIGHT_SHAFTS", [](Choice* c) { C(c[0], 0, "ASMR_OFF"); C(c[1], 1, "ASMR_LOW"); C(c[2], 2, "ASMR_MEDIUM"); C(c[3], 3, "ASMR_HIGH"); return 4; }, [] { return g_cfg.lightShafts; }, [](int v) { g_cfg.lightShafts = v; Custom(); return false; }},
     {"ASMR_GOD_RAYS", OnOff, [] { return g_cfg.godRays; }, [](int v) { g_cfg.godRays = v; Custom(); return false; }},   // applies at once (shaders.cpp)
     {"ASMR_PARTICLES", FourSteps, [] { return g_cfg.particles; }, [](int v) { g_cfg.particles = v; Custom(); return false; }},
-    // how far objects are drawn: 25, 50, 75 and 100% of the game's full distance (its best preset uses 75%)
-    {"ASMR_DRAW_DISTANCE", FourSteps, [] { return g_cfg.drawDistance; }, [](int v) { g_cfg.drawDistance = v; Custom(); return false; }},
+    // how far objects are drawn: 25, 50, 75 and 100% of the game's full distance (its best preset uses 75%), and past
+    // it 200 and 400% (shadows.cpp)
+    {"ASMR_DRAW_DISTANCE", [](Choice* c) { C(c[0], 1, "ASMR_LOW"); C(c[1], 2, "ASMR_MEDIUM"); C(c[2], 3, "ASMR_HIGH"); C(c[3], 4, "ASMR_VERY_HIGH");
+                                           C(c[4], 5, "ASMR_ULTRA"); C(c[5], 6, "ASMR_MAXIMUM"); return 6; }, [] { return g_cfg.drawDistance; }, [](int v) { g_cfg.drawDistance = v; Custom(); return false; }},
     {"ASMR_LOD", [](Choice* c) { C(c[0], 0, "ASMR_NORMAL"); C(c[1], 1, "ASMR_HIGH"); C(c[2], 2, "ASMR_ULTRA"); return 3; },
         [] { return g_cfg.lodBias <= -0.9f ? 2 : g_cfg.lodBias <= -0.4f ? 1 : 0; },
         [](int v) { g_cfg.lodBias = v == 2 ? -1.f : v == 1 ? -0.5f : 0.f; return true; }},
@@ -143,6 +152,11 @@ static const Item kGraphics[] = {
     {"ASMR_HEAT", OnOff, [] { return g_cfg.heat; }, [](int v) { g_cfg.heat = v; return false; }},
     {"ASMR_HALO", OnOff, [] { return g_cfg.halo; }, [](int v) { g_cfg.halo = v; Custom(); return false; }},
     {"ASMR_LENS_FLARE", OnOff, [] { return g_cfg.lensFlare; }, [](int v) { g_cfg.lensFlare = v; return false; }},
+    {"ASMR_FOG", OnOff, [] { return g_cfg.fog; }, [](int v) { g_cfg.fog = v; return false; }},
+    {"ASMR_COLOR_GRADE", OnOff, [] { return g_cfg.colorGrade; }, [](int v) { g_cfg.colorGrade = v; return false; }},
+    {"ASMR_GRAIN", OnOff, [] { return (int)(g_cfg.gameGrain || (g_cfg.pfxEnabled && g_cfg.grain > 0.001f)); },
+        [](int v) { g_cfg.gameGrain = v; if (!v) g_cfg.grain = 0.f; return false; }},
+    {"ASMR_CAM_SHAKE", OnOff, [] { return g_cfg.cameraShake; }, [](int v) { g_cfg.cameraShake = v; return false; }},
     {"ASMR_WEB_RUSH_OVERLAY", OnOff, [] { return g_cfg.webRushOverlay; }, [](int v) { g_cfg.webRushOverlay = v; return false; }},
     {"ASMR_HUD_EDGES", OnOff, [] { return g_cfg.hudEdges; }, [](int v) { g_cfg.hudEdges = v; return false; }},
 };
@@ -191,11 +205,11 @@ static void Defaults(int pg) {
         return;
     }
     if (pg == 0) {
-        g_cfg.vsync = 1; g_cfg.fpsCap = 0; g_cfg.fov = 0.f; g_cfg.aaMode = 8; g_cfg.taaSharp = 0.5f; g_cfg.fovLockCutscenes = 1; g_cfg.lipSyncMs = 10;
+        g_cfg.vsync = 1; g_cfg.fpsCap = 0; g_cfg.fov = 0.f; g_cfg.aaMode = 8; g_cfg.taaSharp = 0.5f; g_cfg.taaSmaa = 1; g_cfg.fovLockCutscenes = 1; g_cfg.lipSyncMs = 10;
         g_cfg.camCenter = 1; g_cfg.camStandZoom = 1;
         g_cfg.motionBlur = 1; g_cfg.dof = 1; g_cfg.bloom = 1; g_cfg.vignetteOn = 0; g_cfg.chromaOn = 0;
     } else {
-        SettingsApplyPreset(4); g_cfg.dxvkAniso = 1; g_cfg.shadowRes = 0; g_cfg.lodBias = 0.f;
+        SettingsLook(1);
     }
     PatchesUpdate();
     SettingsSave();

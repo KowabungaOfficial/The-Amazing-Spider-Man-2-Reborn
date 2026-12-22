@@ -21,6 +21,7 @@
 
 volatile LONG g_shotWanted = 0;
 char g_shotName[64];
+static int g_crop[4];
 static volatile LONG g_remoteFrames = 0;
 bool SettingsSet(const char* key, const char* val);
 
@@ -126,7 +127,10 @@ static bool WhereAmI(float* pos, float* fwd, float* right) {
     return ReadMem(b + 0x6f3e00, pos, 12) && ReadMem(b + 0x6f4010, fwd, 12) && ReadMem(b + 0x6f4028, right, 12);
 }
 static float s_tp[3]; static volatile LONG s_tpWanted = 0;
+static volatile LONG s_shakeWanted = 0; static float s_shakeS = 1.f;
+void ShakeTest(int kind, float seconds);
 void RemoteLogicTick() {
+    if (s_shakeWanted) { ShakeTest(s_shakeWanted, s_shakeS); InterlockedExchange(&s_shakeWanted, 0); }
     if (!s_tpWanted) return;
     int player = *(int*)eui::GL(0x106f3d3c);
     if (player != -1) eui::SetPos(player, s_tp);
@@ -178,7 +182,7 @@ static void Run(FILE* f, const std::string& line) {
     fprintf(f, "> %s\n", line.c_str());
     if (c == "tidy") {          // the end of testing: the test files go, then the game
         fclose(f);
-        static const wchar_t* kGone[] = {L"cap_*.bmp", L"cap_*.raw", L"rec_*.*", L"speed.bin", L"out.txt", L"cmd*.txt", L"q_*.txt", L"phys.txt", L"watch.txt", L"old.dll", L"new.dll", L"shaders.txt", L"shaders\\*.bin"};
+        static const wchar_t* kGone[] = {L"cap_*.bmp", L"cap_*.raw", L"rec_*.*", L"speed.bin", L"out.txt", L"cmd*.txt", L"q_*.txt", L"phys.txt", L"watch.txt", L"old.dll", L"new.dll", L"shaders.txt", L"shaders\\*.bin", L"*.hlsl"};
         for (const wchar_t* pat : kGone) {
             std::wstring at = g_modDir + pat, dir = at.substr(0, at.find_last_of(L'\\') + 1); WIN32_FIND_DATAW fd;
             HANDLE h = FindFirstFileW(at.c_str(), &fd);
@@ -199,12 +203,28 @@ static void Run(FILE* f, const std::string& line) {
         if (ok) { fflush(f); RestartGame(); }
     }
     else if (c == "restart") RestartGame();
+    else if (c == "clearcache") {   // the compiled shaders go, and are made again after a restart (for the release's cache folder)
+        WIN32_FIND_DATAW fd; HANDLE h = FindFirstFileW((g_modDir + L"cache\\*.cso").c_str(), &fd);
+        if (h != INVALID_HANDLE_VALUE) { do DeleteFileW((g_modDir + L"cache\\" + fd.cFileName).c_str()); while (FindNextFileW(h, &fd)); FindClose(h); }
+        RestartGame();
+    }
+    else if (c == "looks") { int v = 1; is >> v; SettingsLook(v); PatchesUpdate(); fprintf(f, "look now %d\n", SettingsLookNow()); }   // the menu's "original look" (0) and "improved look" (1)
     else if (c == "chain") {   // chain <file>: that command file next, after a restart
         std::string n; is >> n; wchar_t w[64]; MultiByteToWideChar(CP_ACP, 0, n.c_str(), -1, w, 64);
         if (MoveFileExW((g_modDir + w).c_str(), (g_modDir + L"cmd.txt").c_str(), MOVEFILE_REPLACE_EXISTING)) RestartGame(); else fprintf(f, "no such file\n");
     }
     else if (c == "fresh") { SetEnvironmentVariableW(L"ASMR_FRESH", L"1"); RestartGame(); }   // starts again as on a player's first run: no settings file
     else if (c == "shot") { std::string n; is >> n; snprintf(g_shotName, sizeof(g_shotName), "%s", n.c_str()); InterlockedExchange(&g_shotWanted, 1); for (int i = 0; i < 100 && g_shotWanted; ++i) Sleep(50); fprintf(f, g_shotWanted ? "no frame\n" : "saved\n"); }
+    else if (c == "crop") {   // crop <name> <x> <y> <w> <h>: that part of the picture at full size
+        std::string n; is >> n >> g_crop[0] >> g_crop[1] >> g_crop[2] >> g_crop[3]; snprintf(g_shotName, sizeof(g_shotName), "%s", n.c_str());
+        InterlockedExchange(&g_shotWanted, 2); for (int i = 0; i < 100 && g_shotWanted; ++i) Sleep(50); fprintf(f, g_shotWanted ? "no frame\n" : "saved\n");
+    }
+    else if (c == "freeze") { int on = 1; is >> on; g_dbgFreeze = on != 0; }   // the game's clock stands still, to compare pictures
+    else if (c == "gprof") { void GpuProfNow(); GpuProfNow(); Sleep(400); }
+    else if (c == "psrep") {  // psrep <hash> <file in ASM2Reborn>: that shader in place of the game's ("off": the game's again)
+        void ShadowTestShader(uint32_t, const std::string&); std::string h, n; is >> h >> n; ShadowTestShader(strtoul(h.c_str(), nullptr, 16), n); Sleep(300);
+    }
+    else if (c == "shd") { extern volatile float g_shDbg[16]; int i = 0; float v = 0; is >> i >> v; if (i >= 0 && i < 16) g_shDbg[i] = v; }
     else if (c == "stack") DumpStacks(f, 0, 400);
     else if (c == "io") {   // each second: disk reads, processor time and frames, for what a loading time goes into
         int sec = 10; is >> sec; IO_COUNTERS a = {}, b = {}; FILETIME x, y, k, u; ULONGLONG lt = 0;
@@ -229,6 +249,17 @@ static void Run(FILE* f, const std::string& line) {
     else if (c == "recstop") { int RecStop(); fprintf(f, "dropped %d\n", RecStop()); }
     else if (c == "wait") { int ms = 0; is >> ms; Sleep(ms); }
     else if (c == "set") { std::string k, v; is >> k >> v; fprintf(f, SettingsSet(k.c_str(), v.c_str()) ? "ok\n" : "unknown key\n"); PatchesUpdate(); }
+    else if (c == "taaref") { int n = 0; is >> n; g_taaRef = 0; Sleep(60); g_taaRef = n; if (n) { extern int TaaRefReset(); TaaRefReset(); } }
+    else if (c == "shake") { int k = 5; s_shakeS = 1.f; is >> k >> s_shakeS; InterlockedExchange(&s_shakeWanted, k); for (int i = 0; i < 40 && s_shakeWanted; ++i) Sleep(25); fprintf(f, s_shakeWanted ? "not sent\n" : "sent\n"); }
+    else if (c == "camvar") {     // how far the world's camera strays from where it is now, within so many ms
+        bool AaLastCamera(double*); int ms = 500; is >> ms; double a[16], b[16], v = 0; const bool ok = AaLastCamera(a);
+        for (DWORD t0 = GetTickCount(); GetTickCount() - t0 < (DWORD)ms;) { if (AaLastCamera(b)) for (int i = 0; i < 16; ++i) v = std::max(v, fabs(b[i] - a[i])); Sleep(4); }
+        fprintf(f, ok ? "camera moved by up to %.5f\n" : "no camera\n", v);
+    }
+    else if (c == "world") { void WorldLogNow(); WorldLogNow(); Sleep(300); }
+    else if (c == "taainfo") { extern int g_taaStat[8], g_motionStat[4]; memset(g_taaStat, 0, sizeof g_taaStat); memset(g_motionStat, 0, 16); Sleep(500); fprintf(f, "frames %d history %d mask %d before %d nocam %d noinv %d nomotion %d; objects seen %d drawn %d new %d still %d\n", g_taaStat[0], g_taaStat[1], g_taaStat[2], g_taaStat[3], g_taaStat[4], g_taaStat[5], g_taaStat[6], g_motionStat[0], g_motionStat[1], g_motionStat[2], g_motionStat[3]); }
+    else if (c == "taadbg") { is >> g_tsDbg; }
+    else if (c == "sdlpad") { is >> g_sdlTest; Sleep(300); fprintf(f, "%s", InputDescribePads().c_str()); }
     else if (c == "pad") { std::string k; int ms = 100; is >> k >> ms; PadCommand(k, ms); }
     else if (c == "hold") { std::string k; int ms = 100; is >> k >> ms; PadCommand(k, ms, false); }
     else if (c == "walk" || c == "run") { float x = 0, z = 0, st = 1.5f; int ms = 30000; is >> x >> z >> ms >> st; WalkTo(f, x, z, ms, st, 0, c == "run"); }
@@ -306,8 +337,14 @@ void RemoteFrame(IDirect3DDevice9* dev) {
     if (SUCCEEDED(dev->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &bb)) && bb) {
         D3DSURFACE_DESC d; bb->GetDesc(&d);
         UINT w = d.Width, h = d.Height; while (w > 1920) { w /= 2; h /= 2; }
+        RECT rc = {}, *from = nullptr;
+        if (g_shotWanted == 2) {
+            rc.left = std::max(0, std::min(g_crop[0], (int)d.Width - 16)); rc.top = std::max(0, std::min(g_crop[1], (int)d.Height - 16));
+            w = std::max(16, std::min(g_crop[2], (int)d.Width - (int)rc.left)); h = std::max(16, std::min(g_crop[3], (int)d.Height - (int)rc.top));
+            rc.right = rc.left + w; rc.bottom = rc.top + h; from = &rc;
+        }
         if (SUCCEEDED(dev->CreateRenderTarget(w, h, D3DFMT_X8R8G8B8, D3DMULTISAMPLE_NONE, 0, FALSE, &rt, nullptr)) &&
-            SUCCEEDED(dev->StretchRect(bb, nullptr, rt, nullptr, D3DTEXF_LINEAR)) &&
+            SUCCEEDED(dev->StretchRect(bb, from, rt, nullptr, from ? D3DTEXF_NONE : D3DTEXF_LINEAR)) &&
             SUCCEEDED(dev->CreateOffscreenPlainSurface(w, h, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &sys, nullptr)) && SUCCEEDED(dev->GetRenderTargetData(rt, sys))) {
             D3DLOCKED_RECT r;
             if (SUCCEEDED(sys->LockRect(&r, nullptr, D3DLOCK_READONLY))) {

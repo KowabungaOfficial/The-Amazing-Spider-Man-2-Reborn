@@ -1,11 +1,10 @@
 // Controller and keyboard/mouse handling.
 //  * The game loads xinput1_3.dll itself and asks GetProcAddress for XInputGetState/SetState.
-//    We hand it wrappers that add PlayStation / Switch / generic pads (SDL2), stick tuning,
+//    We hand it wrappers that add PlayStation / Switch / generic pads (SDL 3), stick tuning,
 //    the menu button combo, and block game input while the menu is open.
 //  * Keyboard and mouse come through DirectInput 8; those devices are muted while the menu is open.
 #include "common.h"
-#define SDL_MAIN_HANDLED
-#include <SDL2/SDL.h>
+#include <SDL3/SDL.h>
 #include <map>
 #include <vector>
 #include <math.h>
@@ -58,7 +57,7 @@ static void LoadOwnXInput() {
 // through XInput or one of these. Its kind (PlayStation, Nintendo or Xbox-style) picks the button pictures the
 // prompts show (buttons.cpp), so plugging a pad in or pressing a button on another changes them at once.
 static bool s_sdlInit = false, s_sdlFailed = false;
-struct SdlPad { SDL_GameController* gc; SDL_JoystickID id; std::string name; int style; DWORD active; };
+struct SdlPad { SDL_Gamepad* gc; SDL_JoystickID id; std::string name; int style; DWORD active; };
 static std::vector<SdlPad> s_pads;
 static int s_cur = -1;                 // the pad of s_pads that is used last (-1: none)
 static DWORD s_lastSdlUpdate = 0;
@@ -66,11 +65,11 @@ volatile LONG g_padStyle = 0;          // buttons of the pad the game reads: 0 X
 static volatile LONG s_sdlStyle = 0;
 static volatile DWORD s_sdlActive = 0, s_xActive = 0;   // ticks the SDL pad / the XInput pad were last used or plugged in
 
-static int PadStyle(SDL_GameController* gc) {
-    switch (SDL_GameControllerGetType(gc)) {
-        case SDL_CONTROLLER_TYPE_PS3: case SDL_CONTROLLER_TYPE_PS4: case SDL_CONTROLLER_TYPE_PS5: return 1;
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_PRO: case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
-        case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: case SDL_CONTROLLER_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return 2;
+static int PadStyle(SDL_Gamepad* gc) {
+    switch (SDL_GetGamepadType(gc)) {
+        case SDL_GAMEPAD_TYPE_PS3: case SDL_GAMEPAD_TYPE_PS4: case SDL_GAMEPAD_TYPE_PS5: return 1;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return 2;
         default: return 0;
     }
 }
@@ -80,16 +79,19 @@ static const char* StyleName(int s) { return s == 1 ? "PlayStation" : s == 2 ? "
 // DirectInput pad layout, so it still works: 4 face buttons (button 2 bottom, 3 right, 1 left, 4 top), shoulders 5
 // and 6, triggers 7 and 8 (or axes), Back 9, Start 10, stick clicks 11 and 12, the hat as the d-pad.
 // Wheels, flight sticks and other devices with too few buttons or axes are left alone.
-static void SdlGenericMapping(int i) {
-    if (SDL_IsGameController(i)) return;
-    SDL_JoystickType t = SDL_JoystickGetDeviceType(i);
-    if (t != SDL_JOYSTICK_TYPE_GAMECONTROLLER && t != SDL_JOYSTICK_TYPE_UNKNOWN) return;
-    SDL_Joystick* j = SDL_JoystickOpen(i);
+static void SdlGenericMapping(SDL_JoystickID id) {
+    if (SDL_IsGamepad(id)) return;
+    static std::vector<SDL_JoystickID> s_seen;   // each one is looked at once (a wheel stays without a layout)
+    for (SDL_JoystickID d : s_seen) if (d == id) return;
+    s_seen.push_back(id);
+    SDL_JoystickType t = SDL_GetJoystickTypeForID(id);
+    if (t != SDL_JOYSTICK_TYPE_GAMEPAD && t != SDL_JOYSTICK_TYPE_UNKNOWN) return;
+    SDL_Joystick* j = SDL_OpenJoystick(id);
     if (!j) return;
-    int nb = SDL_JoystickNumButtons(j), na = SDL_JoystickNumAxes(j), nh = SDL_JoystickNumHats(j);
-    char guid[64]; SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(j), guid, sizeof(guid));
-    std::string name = SDL_JoystickName(j) ? SDL_JoystickName(j) : "Controller";
-    SDL_JoystickClose(j);
+    int nb = SDL_GetNumJoystickButtons(j), na = SDL_GetNumJoystickAxes(j), nh = SDL_GetNumJoystickHats(j);
+    char guid[64]; SDL_GUIDToString(SDL_GetJoystickGUID(j), guid, sizeof(guid));
+    std::string name = SDL_GetJoystickName(j) ? SDL_GetJoystickName(j) : "Controller";
+    SDL_CloseJoystick(j);
     for (auto& c : name) if (c == ',') c = ' ';
     if (nb < 8 || na < 2) { Log("Joystick without a layout left alone: %s (%d buttons, %d axes)", name.c_str(), nb, na); return; }
     std::string m = std::string(guid) + "," + name + ",a:b1,b:b2,x:b0,y:b3,leftshoulder:b4,rightshoulder:b5,back:b8,start:b9,";
@@ -99,38 +101,42 @@ static void SdlGenericMapping(int i) {
     if (na >= 6) m += "lefttrigger:a4,righttrigger:a5,"; else m += "lefttrigger:b6,righttrigger:b7,";
     if (nh >= 1) m += "dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,";
     m += "platform:Windows,";
-    int r = SDL_GameControllerAddMapping(m.c_str());
+    int r = SDL_AddGamepadMapping(m.c_str());
     Log("Joystick without a layout given the usual pad layout: %s (%d buttons, %d axes, %d hats)%s", name.c_str(), nb, na, nh, r < 0 ? " - failed" : "");
 }
 // Open every pad not open yet. Xbox pads are XInput's (SDL would see them twice), unless XInput sees none (some
 // third-party pads and adapters). A pad plugged in while the game runs becomes the one used.
 static void SdlOpenNew(bool plugged) {
-    for (int i = 0; i < SDL_NumJoysticks(); ++i) SdlGenericMapping(i);
+    int count = 0;
+    SDL_JoystickID* ids = SDL_GetJoysticks(&count);
+    if (!ids) return;
+    for (int i = 0; i < count; ++i) SdlGenericMapping(ids[i]);
     LoadOwnXInput();
     XINPUT_STATE xs;
     bool xinput = false;
     for (DWORD u = 0; u < 4 && r_GetState; ++u) if (r_GetState(u, &xs) == ERROR_SUCCESS) xinput = true;
-    for (int i = 0; i < SDL_NumJoysticks() && s_pads.size() < 8; ++i) {
-        if (!SDL_IsGameController(i)) continue;
-        SDL_JoystickID id = SDL_JoystickGetDeviceInstanceID(i);
+    for (int i = 0; i < count && s_pads.size() < 8; ++i) {
+        const SDL_JoystickID id = ids[i];
+        if (!SDL_IsGamepad(id)) continue;
         bool open = false;
         for (auto& p : s_pads) if (p.id == id) open = true;
         if (open) continue;
-        SDL_GameControllerType t = SDL_GameControllerTypeForIndex(i);
-        if (xinput && (t == SDL_CONTROLLER_TYPE_XBOX360 || t == SDL_CONTROLLER_TYPE_XBOXONE)) continue;
-        SDL_GameController* gc = SDL_GameControllerOpen(i);
-        if (!gc) continue;
-        const char* n = SDL_GameControllerName(gc);
+        SDL_GamepadType t = SDL_GetGamepadTypeForID(id);
+        if (xinput && (t == SDL_GAMEPAD_TYPE_XBOX360 || t == SDL_GAMEPAD_TYPE_XBOXONE)) continue;
+        SDL_Gamepad* gc = SDL_OpenGamepad(id);
+        if (!gc) { Log("Controller could not be opened: %s", SDL_GetError()); continue; }
+        const char* n = SDL_GetGamepadName(gc);
         SdlPad p = {gc, id, n ? n : "Controller", PadStyle(gc), plugged ? GetTickCount() : 1};
         s_pads.push_back(p);
         Log("Controller connected through SDL: %s (%s buttons)", p.name.c_str(), StyleName(p.style));
     }
+    SDL_free(ids);
 }
 static void SdlClose(SDL_JoystickID id) {
     for (size_t i = 0; i < s_pads.size(); ++i)
         if (s_pads[i].id == id) {
             Log("Controller disconnected: %s", s_pads[i].name.c_str());
-            SDL_GameControllerClose(s_pads[i].gc);
+            SDL_CloseGamepad(s_pads[i].gc);
             s_pads.erase(s_pads.begin() + i);
             return;
         }
@@ -140,18 +146,16 @@ static void SdlUpdate() {
     if (!g_cfg.padExtra || s_sdlFailed) return;
     DWORD now = GetTickCount();
     if (!s_sdlInit) {
-        SDL_SetMainReady();
         SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
         SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_XBOX, "0");
         SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
         SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
         SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
         SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
-        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
-        SDL_SetHint(SDL_HINT_GAMECONTROLLER_USE_BUTTON_LABELS, "0");
-        Log("Starting SDL for non-Xbox controllers");
-        if (SDL_Init(SDL_INIT_GAMECONTROLLER) != 0) {
+        SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "1");   // vibration on DualShock 4 and DualSense over Bluetooth
+        const int v = SDL_GetVersion();
+        Log("Starting SDL %d.%d.%d for non-Xbox controllers", SDL_VERSIONNUM_MAJOR(v), SDL_VERSIONNUM_MINOR(v), SDL_VERSIONNUM_MICRO(v));
+        if (!SDL_Init(SDL_INIT_GAMEPAD)) {
             Log("SDL init failed: %s", SDL_GetError());
             s_sdlFailed = true;
             return;
@@ -163,10 +167,11 @@ static void SdlUpdate() {
         char dbu[MAX_PATH * 3];
         if (GetFileAttributesW(db.c_str()) != INVALID_FILE_ATTRIBUTES &&
             WideCharToMultiByte(CP_UTF8, 0, db.c_str(), -1, dbu, sizeof(dbu), nullptr, nullptr) > 0) {
-            int n = SDL_GameControllerAddMappingsFromFile(dbu);
+            int n = SDL_AddGamepadMappingsFromFile(dbu);
             Log("Controller layouts: %d added from gamecontrollerdb.txt", n);
         }
-        Log("SDL ready, %d controller(s) seen", SDL_NumJoysticks());
+        int seen = 0; SDL_free(SDL_GetJoysticks(&seen));
+        Log("SDL ready, %d controller(s) seen", seen);
         SdlOpenNew(false);
     }
     if (now - s_lastSdlUpdate < 2) return;
@@ -175,41 +180,41 @@ static void SdlUpdate() {
     SDL_PumpEvents();
     bool added = false;
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_CONTROLLERDEVICEADDED || e.type == SDL_JOYDEVICEADDED) added = true;
-        if (e.type == SDL_CONTROLLERDEVICEREMOVED) SdlClose(e.cdevice.which);
+        if (e.type == SDL_EVENT_GAMEPAD_ADDED || e.type == SDL_EVENT_JOYSTICK_ADDED) added = true;
+        if (e.type == SDL_EVENT_GAMEPAD_REMOVED) SdlClose(e.gdevice.which);
     }
     if (added) SdlOpenNew(true);
-    SDL_GameControllerUpdate();
+    SDL_UpdateGamepads();
 }
 
 static bool PadUsed(const XINPUT_GAMEPAD& g) {
     return g.wButtons || g.bLeftTrigger > 60 || g.bRightTrigger > 60 || abs(g.sThumbLX) > 12000 || abs(g.sThumbLY) > 12000 ||
            abs(g.sThumbRX) > 12000 || abs(g.sThumbRY) > 12000;
 }
-static bool SdlPadState(SDL_GameController* gc, XINPUT_STATE& st) {
-    if (!gc || !SDL_GameControllerGetAttached(gc)) return false;
-    static const struct { SDL_GameControllerButton b; WORD x; } map[] = {
-        {SDL_CONTROLLER_BUTTON_A, XINPUT_GAMEPAD_A}, {SDL_CONTROLLER_BUTTON_B, XINPUT_GAMEPAD_B},
-        {SDL_CONTROLLER_BUTTON_X, XINPUT_GAMEPAD_X}, {SDL_CONTROLLER_BUTTON_Y, XINPUT_GAMEPAD_Y},
-        {SDL_CONTROLLER_BUTTON_BACK, XINPUT_GAMEPAD_BACK}, {SDL_CONTROLLER_BUTTON_START, XINPUT_GAMEPAD_START},
-        {SDL_CONTROLLER_BUTTON_LEFTSTICK, XINPUT_GAMEPAD_LEFT_THUMB}, {SDL_CONTROLLER_BUTTON_RIGHTSTICK, XINPUT_GAMEPAD_RIGHT_THUMB},
-        {SDL_CONTROLLER_BUTTON_LEFTSHOULDER, XINPUT_GAMEPAD_LEFT_SHOULDER}, {SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, XINPUT_GAMEPAD_RIGHT_SHOULDER},
-        {SDL_CONTROLLER_BUTTON_DPAD_UP, XINPUT_GAMEPAD_DPAD_UP}, {SDL_CONTROLLER_BUTTON_DPAD_DOWN, XINPUT_GAMEPAD_DPAD_DOWN},
-        {SDL_CONTROLLER_BUTTON_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_LEFT}, {SDL_CONTROLLER_BUTTON_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_RIGHT},
-        {SDL_CONTROLLER_BUTTON_TOUCHPAD, XINPUT_GAMEPAD_BACK},  // DualShock 4 / DualSense touchpad click = Back
-        {SDL_CONTROLLER_BUTTON_MISC1, XINPUT_GAMEPAD_BACK},
+static bool SdlPadState(SDL_Gamepad* gc, XINPUT_STATE& st) {
+    if (!gc || !SDL_GamepadConnected(gc)) return false;
+    static const struct { SDL_GamepadButton b; WORD x; } map[] = {
+        {SDL_GAMEPAD_BUTTON_SOUTH, XINPUT_GAMEPAD_A}, {SDL_GAMEPAD_BUTTON_EAST, XINPUT_GAMEPAD_B},
+        {SDL_GAMEPAD_BUTTON_WEST, XINPUT_GAMEPAD_X}, {SDL_GAMEPAD_BUTTON_NORTH, XINPUT_GAMEPAD_Y},
+        {SDL_GAMEPAD_BUTTON_BACK, XINPUT_GAMEPAD_BACK}, {SDL_GAMEPAD_BUTTON_START, XINPUT_GAMEPAD_START},
+        {SDL_GAMEPAD_BUTTON_LEFT_STICK, XINPUT_GAMEPAD_LEFT_THUMB}, {SDL_GAMEPAD_BUTTON_RIGHT_STICK, XINPUT_GAMEPAD_RIGHT_THUMB},
+        {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, XINPUT_GAMEPAD_LEFT_SHOULDER}, {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, XINPUT_GAMEPAD_RIGHT_SHOULDER},
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, XINPUT_GAMEPAD_DPAD_UP}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, XINPUT_GAMEPAD_DPAD_DOWN},
+        {SDL_GAMEPAD_BUTTON_DPAD_LEFT, XINPUT_GAMEPAD_DPAD_LEFT}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, XINPUT_GAMEPAD_DPAD_RIGHT},
+        {SDL_GAMEPAD_BUTTON_TOUCHPAD, XINPUT_GAMEPAD_BACK},  // DualShock 4 / DualSense touchpad click = Back
+        {SDL_GAMEPAD_BUTTON_MISC1, XINPUT_GAMEPAD_BACK},
     };
     WORD b = 0;
-    for (auto& m : map) if (SDL_GameControllerGetButton(gc, m.b)) b |= m.x;
+    for (auto& m : map) if (SDL_GetGamepadButton(gc, m.b)) b |= m.x;
     st.Gamepad.wButtons = b;
     auto ax = [](Sint16 v) -> SHORT { return v; };
     auto ay = [](Sint16 v) -> SHORT { return v == -32768 ? 32767 : (SHORT)-v; };   // SDL: down is +
-    st.Gamepad.sThumbLX = ax(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTX));
-    st.Gamepad.sThumbLY = ay(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_LEFTY));
-    st.Gamepad.sThumbRX = ax(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_RIGHTX));
-    st.Gamepad.sThumbRY = ay(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_RIGHTY));
-    st.Gamepad.bLeftTrigger  = (BYTE)(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERLEFT) >> 7);
-    st.Gamepad.bRightTrigger = (BYTE)(SDL_GameControllerGetAxis(gc, SDL_CONTROLLER_AXIS_TRIGGERRIGHT) >> 7);
+    st.Gamepad.sThumbLX = ax(SDL_GetGamepadAxis(gc, SDL_GAMEPAD_AXIS_LEFTX));
+    st.Gamepad.sThumbLY = ay(SDL_GetGamepadAxis(gc, SDL_GAMEPAD_AXIS_LEFTY));
+    st.Gamepad.sThumbRX = ax(SDL_GetGamepadAxis(gc, SDL_GAMEPAD_AXIS_RIGHTX));
+    st.Gamepad.sThumbRY = ay(SDL_GetGamepadAxis(gc, SDL_GAMEPAD_AXIS_RIGHTY));
+    st.Gamepad.bLeftTrigger  = (BYTE)(SDL_GetGamepadAxis(gc, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7);
+    st.Gamepad.bRightTrigger = (BYTE)(SDL_GetGamepadAxis(gc, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7);
     return true;
 }
 // The state of the SDL pad used last (a pad used now becomes it).
@@ -246,7 +251,7 @@ static void SdlFrame() {
     XINPUT_STATE s = {};
     s_sdlCacheOk = SdlState(s);
     s_sdlCache = s;
-    if (s_rumblePending && s_cur >= 0 && s_cur < (int)s_pads.size()) SDL_GameControllerRumble(s_pads[s_cur].gc, s_rumbleL, s_rumbleR, 4000);
+    if (s_rumblePending && s_cur >= 0 && s_cur < (int)s_pads.size()) SDL_RumbleGamepad(s_pads[s_cur].gc, s_rumbleL, s_rumbleR, 4000);
     s_rumblePending = false;
     Unlock();
 }
@@ -313,52 +318,52 @@ static bool IsVirtualPadKey(DWORD dik) {
 // I / K / J / L the d-pad, 1 / 2 / 3 / 4 the left stick, 7 / 8 the triggers), and the game does not see those keys
 // meanwhile. 9 starts or stops a swing run (left stick forward and the right trigger held, for repeatable travel
 // through the city when measuring), 6 the same with the camera turning slowly right.
-static int s_testPads[4] = {-1, -1, -1, -1};
+static SDL_JoystickID s_testPads[4] = {};   // 0: none
+int g_sdlTest = 0;    // remote command "sdlpad": test pad 1-3 driven by the "pad" command, through SDL like a real one
+static bool SDLCALL TestRumble(void* u, Uint16 l, Uint16 r) { Log("Pad test: vibration %u / %u reached %s", l, r, (const char*)u); return true; }
 static void PadTestFrame() {
-    if (!g_cfg.dbgPadTest || !s_sdlInit) return;
+    if (!(g_cfg.dbgPadTest || g_sdlTest || s_testLast >= 0) || !s_sdlInit) return;
+    static int lastReq = 0; const int req = g_sdlTest; const bool reqNew = req != lastReq; lastReq = req;
     static bool prev[4] = {};
     bool cs = (GetAsyncKeyState(VK_CONTROL) & 0x8000) && (GetAsyncKeyState(VK_SHIFT) & 0x8000);
     static const int keys[4] = {'0', '1', '2', '3'};
     for (int k = 0; k < 4; ++k) {
-        bool down = cs && (GetAsyncKeyState(keys[k]) & 0x8000);
-        if (down && !prev[k]) {
+        bool down = g_cfg.dbgPadTest && cs && (GetAsyncKeyState(keys[k]) & 0x8000);
+        if ((down && !prev[k]) || (reqNew && req == k)) {
             if (k == 0) {
-                for (int& d : s_testPads) if (d >= 0) { SDL_JoystickDetachVirtual(d); d = -1; }
+                for (SDL_JoystickID& d : s_testPads) if (d) { SDL_DetachVirtualJoystick(d); d = 0; }
                 s_testLast = -1;
                 Log("Pad test: test pads unplugged");
             } else {
                 static const struct { Uint16 vid, pid; const char* name; } kinds[3] = {
                     {0x054c, 0x0ce6, "Test DualSense"}, {0x057e, 0x2009, "Test Switch Pro"}, {0x045e, 0x0b12, "Test Xbox-style pad"}};
                 SDL_VirtualJoystickDesc desc;
-                SDL_zero(desc);
-                desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
-                desc.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
-                desc.naxes = SDL_CONTROLLER_AXIS_MAX;
-                desc.nbuttons = SDL_CONTROLLER_BUTTON_MAX;
+                SDL_INIT_INTERFACE(&desc);
+                desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+                desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+                desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
                 desc.vendor_id = kinds[k - 1].vid;
                 desc.product_id = kinds[k - 1].pid;
                 desc.name = kinds[k - 1].name;
-                int idx = SDL_JoystickAttachVirtualEx(&desc);
-                Log("Pad test: %s plugged in%s", kinds[k - 1].name, idx < 0 ? " - failed" : "");
-                if (idx >= 0) {
-                    SDL_Joystick* j = SDL_JoystickOpen(idx);   // kept open: its buttons are set below
-                    if (j) { s_testPads[k] = SDL_JoystickInstanceID(j); s_testLast = k; }
-                }
+                desc.userdata = (void*)kinds[k - 1].name; desc.Rumble = TestRumble;
+                const SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+                Log("Pad test: %s plugged in%s", kinds[k - 1].name, id ? "" : " - failed");
+                if (id && SDL_OpenJoystick(id)) { s_testPads[k] = id; s_testLast = k; }   // kept open: its buttons are set below
             }
         }
         prev[k] = down;
     }
     if (s_testLast < 0) return;
-    SDL_Joystick* j = SDL_JoystickFromInstanceID(s_testPads[s_testLast]);
+    SDL_Joystick* j = SDL_GetJoystickFromID(s_testPads[s_testLast]);
     if (!j) return;
     bool fg = GetForegroundWindow() == g_hwnd && !(GetAsyncKeyState(VK_CONTROL) & 0x8000);
-    static const struct { WORD x; SDL_GameControllerButton b; } btn[] = {
-        {XINPUT_GAMEPAD_A, SDL_CONTROLLER_BUTTON_A}, {XINPUT_GAMEPAD_B, SDL_CONTROLLER_BUTTON_B}, {XINPUT_GAMEPAD_X, SDL_CONTROLLER_BUTTON_X},
-        {XINPUT_GAMEPAD_Y, SDL_CONTROLLER_BUTTON_Y}, {XINPUT_GAMEPAD_LEFT_SHOULDER, SDL_CONTROLLER_BUTTON_LEFTSHOULDER},
-        {XINPUT_GAMEPAD_RIGHT_SHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER}, {XINPUT_GAMEPAD_BACK, SDL_CONTROLLER_BUTTON_BACK},
-        {XINPUT_GAMEPAD_START, SDL_CONTROLLER_BUTTON_START}, {XINPUT_GAMEPAD_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_UP},
-        {XINPUT_GAMEPAD_DPAD_DOWN, SDL_CONTROLLER_BUTTON_DPAD_DOWN}, {XINPUT_GAMEPAD_DPAD_LEFT, SDL_CONTROLLER_BUTTON_DPAD_LEFT},
-        {XINPUT_GAMEPAD_DPAD_RIGHT, SDL_CONTROLLER_BUTTON_DPAD_RIGHT}};
+    static const struct { WORD x; SDL_GamepadButton b; } btn[] = {
+        {XINPUT_GAMEPAD_A, SDL_GAMEPAD_BUTTON_SOUTH}, {XINPUT_GAMEPAD_B, SDL_GAMEPAD_BUTTON_EAST}, {XINPUT_GAMEPAD_X, SDL_GAMEPAD_BUTTON_WEST},
+        {XINPUT_GAMEPAD_Y, SDL_GAMEPAD_BUTTON_NORTH}, {XINPUT_GAMEPAD_LEFT_SHOULDER, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+        {XINPUT_GAMEPAD_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER}, {XINPUT_GAMEPAD_BACK, SDL_GAMEPAD_BUTTON_BACK},
+        {XINPUT_GAMEPAD_START, SDL_GAMEPAD_BUTTON_START}, {XINPUT_GAMEPAD_DPAD_UP, SDL_GAMEPAD_BUTTON_DPAD_UP},
+        {XINPUT_GAMEPAD_DPAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN}, {XINPUT_GAMEPAD_DPAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT},
+        {XINPUT_GAMEPAD_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT}};
     WORD held = 0; int lx = 0, ly = 0;
     if (fg) for (const VKey& k : kVPad) if (GetAsyncKeyState(k.vk) & 0x8000) { held |= k.btn; if (k.lx) lx = k.lx; if (k.ly) ly = k.ly; }
     static int run = 0; static bool p9 = false, p6 = false;
@@ -367,20 +372,24 @@ static void PadTestFrame() {
     if (k6 && !p6) { run = run == 2 ? 0 : 2; Log("Pad test: turning swing run %s", run ? "on" : "off"); }
     p9 = k9; p6 = k6;
     if (run) ly = 32767;
-    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_RIGHTX, (Sint16)(run == 2 ? 7000 : 0));
-    for (auto& m : btn) SDL_JoystickSetVirtualButton(j, m.b, (held & m.x) ? 1 : 0);
-    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_LEFTX, (Sint16)lx);
-    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_LEFTY, (Sint16)-ly);
+    int rx = run == 2 ? 7000 : 0, ry = 0, lt = fg && (GetAsyncKeyState('7') & 0x8000) ? 255 : 0, rt = run || (fg && (GetAsyncKeyState('8') & 0x8000)) ? 255 : 0;
+    XINPUT_GAMEPAD rp = {};
+    if (g_sdlTest && RemotePad(rp)) { held = rp.wButtons; lx = rp.sThumbLX; ly = rp.sThumbLY; rx = rp.sThumbRX; ry = rp.sThumbRY; lt = rp.bLeftTrigger; rt = rp.bRightTrigger; }
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHTX, (Sint16)rx);
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHTY, (Sint16)(ry < -32767 ? 32767 : -ry));
+    for (auto& m : btn) SDL_SetJoystickVirtualButton(j, m.b, (held & m.x) != 0);
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_LEFTX, (Sint16)lx);
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_LEFTY, (Sint16)(ly < -32767 ? 32767 : -ly));
     // 7 / 8: the left / right trigger, all the way (SDL reads a virtual pad's trigger from the axis' whole range:
     // -32768 is let go, 32767 all the way)
-    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_TRIGGERLEFT, fg && (GetAsyncKeyState('7') & 0x8000) ? 32767 : -32768);
-    SDL_JoystickSetVirtualAxis(j, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, run || (fg && (GetAsyncKeyState('8') & 0x8000)) ? 32767 : -32768);
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, (Sint16)(lt * 257 - 32768));
+    SDL_SetJoystickVirtualAxis(j, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, (Sint16)(rt * 257 - 32768));
 }
 
 
 static DWORD RawState(DWORD idx, XINPUT_STATE* st) {
     DWORD r = r_GetState ? r_GetState(idx, st) : ERROR_DEVICE_NOT_CONNECTED;
-    if (idx == 0 && g_cfg.dbgRemote) {   // debug: the pad driven by commands (remote.cpp)
+    if (idx == 0 && g_cfg.dbgRemote && !g_sdlTest) {   // debug: the pad driven by commands (remote.cpp)
         XINPUT_GAMEPAD g = {};
         if (RemotePad(g)) {
             memset(st, 0, sizeof(*st)); static DWORD pk = 1; st->dwPacketNumber = ++pk; st->Gamepad = g;

@@ -1,9 +1,7 @@
-The Amazing Spider-Man 2 Reborn 1.01
+The Amazing Spider-Man 2 Reborn 1.10
 ====================================
 
-Modern PC fixes and options for The Amazing Spider-Man 2 (2014, Beenox). It
-does for this game what The Amazing Spider-Man Reborn does for the first
-one, without that mod's shadow fixes.
+Modern PC fixes and options for The Amazing Spider-Man 2 (2014, Beenox).
 
 All settings are in the game: press F1, or Back + Start on a controller
 (Share + Options on PlayStation). The menu works with a controller, the
@@ -79,13 +77,14 @@ The game's own Settings menu
       VIDEO       resolution, aspect ratio, render scale, display mode,
                   VSync, frame rate, field of view, cutscene FOV lock,
                   camera options, lip sync, anti-aliasing, TAA sharpness,
-                  motion blur, depth of field, bloom, vignette, chromatic
-                  aberration
-      GRAPHICS    quality preset, texture filtering, shadow quality and
-                  resolution, ambient occlusion, light shafts, god rays,
-                  particles, draw distance, level of detail, city life
-                  density, heat haze, halo glow, lens flare, Web Rush
-                  overlay, HUD at screen edges
+                  TAA + SMAA, motion blur, depth of field, bloom, vignette,
+                  chromatic aberration
+      GRAPHICS    overall look, quality preset, texture filtering, shadow
+                  quality, resolution, distance and smoothness, ambient
+                  occlusion, light shafts, god rays, particles, draw
+                  distance, level of detail, city life density, heat haze,
+                  halo glow, lens flare, fog, color grading, film grain,
+                  camera shake, Web Rush overlay, HUD at screen edges
     They work like the game's own tabs with a controller, the keyboard and
     the mouse, in the main menu and the pause menu. Settings that need a
     restart say so at the bottom of the screen.
@@ -97,20 +96,41 @@ Saves and menus
 
 Graphics
   - Every launcher option and the presets, now in the game, and beyond them:
-    very high draw distance and particles, 16x texture filtering, shadow
-    resolution up to 8192, sharper level of detail
+    draw distance Very High, Ultra and Maximum, very high particles, 16x
+    texture filtering, sharper level of detail
+  - OVERALL LOOK: ORIGINAL draws the game as it comes, IMPROVED is the mod's
+    own choice, and CUSTOM shows when you have changed something since
   - Bloom, depth of field, heat haze, god rays and the other effects switch
     at once
   - God rays off and depth of field off also leave out the passes that draw
     them, so they cost nothing
-  - Lens flare on/off, Web Rush overlay on/off
+  - Switches of their own for motion blur, depth of field, bloom, vignette,
+    chromatic aberration, film grain, lens flare, god rays, light shafts,
+    ambient occlusion, camera shake, heat haze, halo glow, color grading,
+    TAA sharpness, fog, anti-aliasing and the Web Rush overlay
+
+Shadows
+  - Shadow resolution up to 16384 (AUTO follows the shadow quality, up to
+    8192). In 1.01 this setting had no effect
+  - SHADOW DISTANCE: the sun's detailed shadows reach further, and the
+    furthest ones too (NORMAL is the game's own, FAR is the default,
+    MAXIMUM reaches furthest)
+  - SMOOTH SHADOWS: softer steps and less crawling on shadow edges, for the
+    sun, lamps and point lights, at the game's own softness
 
 Anti-aliasing (after the game's own effects and before the HUD, so text and
 icons stay sharp; changing it applies at once)
-  - TAA (the default, with TAA sharpness), Temporal SMAA, SMAA (low to
-    ultra), FXAA Ultra, FXAA, or none
-  - The first start makes the shaders in the background and keeps them in
-    ASM2Reborn\cache; until they are ready another kind is used
+  - TAA (the default), Temporal SMAA, SMAA (low to ultra), FXAA Ultra, FXAA,
+    or none
+  - TAA adds up many slightly shifted frames for each spot of the picture. It
+    follows the camera and every moving character, car and object, keeps thin
+    things (wires, fences, railings) from flickering, and drops what no
+    longer fits, so little trails behind. Where a spot was just uncovered it
+    uses SMAA Ultra (TAA + SMAA, on by default)
+  - TAA SHARPNESS sets how much TAA sharpens its picture (0 to 100%)
+  - All of them work together with a render scale above 100%
+  - In 1.01, TAA and Temporal SMAA ran without their earlier frames and over
+    the HUD, so they did little and softened the text. That is fixed
 
 Post-processing (instant, with a before/after split view)
   - Looks: Clean, Vivid, Cinematic, Comic Book, Noir, Golden Hour, Night City
@@ -150,7 +170,7 @@ ASM2Reborn\gamecontrollerdb.txt controller layouts
 ASM2Reborn\data\ButtonIcons.asmricons
                                 the button pictures for the prompts
 ASM2Reborn\saves                copies of the autosave
-ASM2Reborn\cache                shaders made on the first start
+ASM2Reborn\cache                the mod's shaders, ready made
 ASM2Reborn\licenses             licences of what the mod uses
 
 
@@ -161,6 +181,12 @@ NOTES
 - The addresses the mod uses are for the PC version's Game.exe and
   Data\Gamelogic.dll of July 2015. With another version the mod says so in
   the log and leaves those parts of the game as they are.
+- The game has no screen-space reflections, no lens dirt and no automatic
+  exposure, so there is nothing to switch for those. Vignette and chromatic
+  aberration come from the mod.
+- The IMPROVED look needs a faster graphics card than the ORIGINAL one. If the
+  game runs too slowly, lower the render scale, DRAW DISTANCE, SHADOW DISTANCE
+  and SHADOW RESOLUTION first.
 - Button prompts and the CONTROLLER tab were tested with test pads made in
   software, not with real PlayStation or Nintendo pads.
 
@@ -168,7 +194,7 @@ NOTES
 CREDITS
 -------
 DXVK by Philip Rebohle and Joshua Ashton (zlib licence), Dear ImGui by Omar
-Cornut (MIT), SDL2 (zlib licence), MinHook by Tsuda Kageyu (BSD 2-clause),
+Cornut (MIT), SDL 3 (zlib licence), MinHook by Tsuda Kageyu (BSD 2-clause),
 SMAA by Jorge Jimenez and others (MIT), sharpening after AMD FidelityFX CAS
 (MIT), controller layouts from SDL_GameControllerDB (zlib licence).
 The licences are in ASM2Reborn\licenses.

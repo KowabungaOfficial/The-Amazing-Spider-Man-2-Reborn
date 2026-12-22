@@ -16,7 +16,7 @@
 #include <vector>
 
 #define ASMR_NAME    "Amazing Spider-Man 2 Reborn"
-#define ASMR_VERSION "1.01"
+#define ASMR_VERSION "1.10"
 
 // ---------------------------------------------------------------- logging
 void Log(const char* fmt, ...);
@@ -71,12 +71,19 @@ struct Settings {
     int screenFxFit  = 1;      // the Web Rush view (inside the mask) drawn with the game's own FOV, filling wide screens
     int webRushOverlay = 1;    // the Web Rush view (tinted mask and lenses) shown
     int hudEdges     = 1;      // on a screen wider than 16:9: the HUD's side pieces at the screen's edges (0: in the middle 16:9)
-    int shadowRes     = 0;     // 0 = the game's size for the shadow quality, else 1024 / 2048 / 4096 / 8192
+    int shadowRes     = 0;     // the shadow map: 0 by the shadow quality (1024 to 8192), else 1024 / 2048 / 4096 / 8192 / 16384
+    int shadowPlus    = 1;     // smoother shadow edges, detail further out, shadows of small things (shadows.cpp)
+    int shadowDist    = 1;     // how far the sun's shadows go: 0 the game's, 1 far, 2 very far
+    int fog           = 1;     // the game's distance fog
+    int colorGrade    = 1;     // the game's color grading
+    int gameGrain     = 1;     // the game's film grain
+    int cameraShake   = 1;     // the game's camera shake
     // post-processing
     int   pfxEnabled  = 1;
     int   pfxPreset   = 1;
     float sharpen     = 0.35f;
     float taaSharp    = 0.5f;    // TAA sharpness (CAS amount, 0..1)
+    int   taaSmaa     = 1;       // TAA: SMAA Ultra where a pixel has no history yet (just uncovered, at the picture's edge)
     float chroma      = 0.0f;
     int   chromaOn    = 1;     // master switch for chromatic aberration
     int   vignetteOn  = 1;     // master switch for the vignette
@@ -151,6 +158,8 @@ extern bool g_freshRun;
 void SettingsLoad();
 void SettingsSave();
 void SettingsApplyPreset(int preset);
+void SettingsLook(int v);                         // 0 the game's own look, 1 with the mod's improvements
+int  SettingsLookNow();                           // which of them it is now, 2 neither
 void PostFxApplyPreset(int preset);
 void RegistryApply();            // writes the engine's own settings
 void RegistryImport(Settings& s); // reads them (first run)
@@ -202,6 +211,10 @@ void CutsceneFrame();
 bool CutsceneActive();
 bool LoadingScreenUp();
 int GameShadowSize();
+int ShadowMapWanted();
+void ShadowsInstall();
+void ShadowsFrame(IDirect3DDevice9* dev);          // render thread, each Present
+IDirect3DPixelShader9* ShadowShader(IDirect3DDevice9* dev, uint32_t hash);   // the mod's shader in place of the game's, or null
 extern volatile bool g_dbgFreeze;   // debug (dbgFxKeys, F4): the game's clock stands still
 float FovLastOut();
 float FovLastIn();
@@ -241,6 +254,7 @@ void PostFxAaPresent(IDirect3DDevice9* dev);    // Present: a frame without one
 void AaCaptureDepth(IDirect3DTexture9* t, UINT w, UINT h);   // gfxprobe: the game made its scene depth (INTZ)
 bool AaJitter(float* jx, float* jy);               // Temporal SMAA: this frame's offset for world draws (clip space)
 bool ShadersWorldCamera(float* vp16);              // the most-drawn world camera since the last call (rows c0..c3)
+extern int g_taaRef;                               // debug: TAA replaced by the plain average of that many frames
 extern int g_tsDbg;                                // Temporal SMAA debug (F12): 1 moved view, 2 no history, 3 no offset, 4 no sharpening, 5 no 2x2 block, 6 history not held in
 extern bool g_aaDone;
 extern volatile bool g_modDraw;        // the mod draws its own pass in the game's frame: hooks pass calls on
@@ -279,6 +293,7 @@ void RemoteInstall();
 void RemoteStart();
 void RemoteFrame(IDirect3DDevice9* dev);
 bool RemotePad(XINPUT_GAMEPAD& g);
+extern int g_sdlTest;
 void MiscInstall();
 void DiagInstall();
 bool LaaApplied();

@@ -18,7 +18,7 @@ static const Field kFields[] = {
     FI("Graphics", motionBlur), FI("Graphics", bloom), FI("Graphics", heat), FI("Graphics", halo),
     FI("Graphics", particles), FI("Graphics", lightShafts), FI("Graphics", godRays),
     FI("Graphics", shadowDetail), FI("Graphics", ssao), FI("Graphics", drawDistance),
-    FI("Graphics", cityLife), FI("Graphics", shadowNoPCF), FI("Graphics", shadowRes), FI("Graphics", screenFxFit), FI("Graphics", webRushOverlay), FI("Graphics", hudEdges), FI("Menu", menuHoverTabs), FI("Graphics", lensFlare), FI("Graphics", aaMode), FF("PostFX", taaSharp),
+    FI("Graphics", cityLife), FI("Graphics", shadowNoPCF), FI("Graphics", shadowRes), FI("Graphics", shadowPlus), FI("Graphics", shadowDist), FI("Graphics", fog), FI("Graphics", colorGrade), FI("Graphics", gameGrain), FI("Graphics", cameraShake), FI("Graphics", screenFxFit), FI("Graphics", webRushOverlay), FI("Graphics", hudEdges), FI("Menu", menuHoverTabs), FI("Graphics", lensFlare), FI("Graphics", aaMode), FF("PostFX", taaSharp), FI("PostFX", taaSmaa),
     FI("PostFX", pfxEnabled), FI("PostFX", pfxPreset),
     FF("PostFX", lumaClamp), FF("PostFX", chroma), FI("PostFX", chromaOn), FI("PostFX", vignetteOn), FI("PostFX", bloomFx), FF("PostFX", bloomAmount),
     FF("PostFX", bloomThreshold), FF("PostFX", bloomRadius), FF("PostFX", exposure),
@@ -116,6 +116,29 @@ void SettingsSave() {
         else swprintf(buf, 64, L"%.4f", *(float*)((char*)&g_cfg + f.off));
         WritePrivateProfileStringW(sec, key, buf, ini.c_str());
     }
+}
+
+// The whole look at once (the OVERALL LOOK row and F1's button). 0: as the game draws it by itself at the best of its
+// launcher's settings, every effect of the game on and nothing of the mod's. 1: with the mod's improvements, as the mod
+// comes. Resolution, field of view, camera, controls and the like are left alone.
+static void Look(Settings& s, int v) {
+    const bool m = v == 1;
+    s.preset = 4; s.aniso = 16; s.dxvkAniso = m; s.lodBias = 0.f;
+    s.shadowDetail = 4; s.shadowRes = m ? 0 : 4096; s.shadowPlus = m; s.shadowDist = m; s.shadowNoPCF = 0;
+    s.ssao = 3; s.lightShafts = 3; s.godRays = 1; s.particles = 3; s.drawDistance = m ? 5 : 3; s.cityLife = 3;
+    s.motionBlur = 1; s.dof = 1; s.bloom = 1; s.heat = 1; s.halo = 1; s.lensFlare = 1; s.fog = 1; s.colorGrade = 1; s.gameGrain = 1; s.cameraShake = 1; s.webRushOverlay = 1;
+    s.aaMode = m ? 8 : 1; s.taaSmaa = 1; s.taaSharp = 0.5f;
+    s.vignetteOn = 0; s.chromaOn = 0; s.pfxEnabled = 1;
+}
+void SettingsLook(int v) { PostFxApplyPreset(v == 1 ? 1 : 0); Look(g_cfg, v); }
+int SettingsLookNow() {
+    for (int v = 0; v < 2; ++v) {
+        Settings t = g_cfg; Look(t, v);
+        bool same = g_cfg.pfxPreset == v;
+        for (auto& f : kFields) if (f.type == 'i' ? *(int*)((char*)&t + f.off) != *(int*)((char*)&g_cfg + f.off) : fabsf(*(float*)((char*)&t + f.off) - *(float*)((char*)&g_cfg + f.off)) > 0.001f) same = false;
+        if (same) return v;
+    }
+    return 2;
 }
 
 // Same values as GraphicsPreset.xml shipped with the game (0 Very Low .. 4 Amazing).
@@ -272,7 +295,7 @@ void RegistryApply() {
     SetDw(d, L"AntiAliasing", s.aa);
     SetDw(d, L"TextureQuality", 3);
     SetDw(d, L"MaxAniso", s.aniso);
-    SetDw(d, L"MotionBlur", s.motionBlur ? 1 : 0);
+    SetDw(d, L"MotionBlur", 1);   // always there for the game: the mod's switch leaves its passes out at once (MotionBlurSkip)
     SetDw(d, L"QualitySettings", QualityFlags(s));
     SetDw(d, L"RenderingFlags", RenderingFlags(s));
     SetDw(d, L"ForceShadowMapNoPCF", s.shadowNoPCF ? 1 : 0);

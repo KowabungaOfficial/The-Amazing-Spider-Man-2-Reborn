@@ -36,9 +36,11 @@ static SetPS_t o_SetPS;
 static SetPSB_t o_SetPSB;
 
 struct CtabConst { std::string name; int set, reg, count; };
-struct ShaderInfo { uint32_t hash = 0, len = 0; uint32_t tags = 0; int dofBool = -1, bokehBool = -1, godBool = -1, godTex = -1; };
+enum { SW_GRAIN = 0, SW_GRADE1, SW_GRADE2, SW_GRADE3, SW_BLUR, SW_COUNT };   // switches of the game's final mix (PostFXMain) the mod can turn off
+struct ShaderInfo { uint32_t hash = 0, len = 0; uint32_t tags = 0; int dofBool = -1, bokehBool = -1, godBool = -1, godTex = -1; int8_t sw[SW_COUNT] = {-1, -1, -1, -1, -1}; };
 enum : uint32_t { kDofBlur = 1, kDofMix = 2, kLit = 4, kParticleVS = 8, kSkinned = 16, kFxaaPass = 32, kGodRayGen = 64, kGodRayApply = 128,
-                  kBokehEarly = 256, kBokehLate = 512, kPlainPass = 1024 };
+                  kBokehEarly = 256, kBokehLate = 512, kPlainPass = 1024, kPlaced = 2048, kScatter = 4096,
+                  kVelocity = 8192, kVelBlur = 16384 };
 
 static CRITICAL_SECTION s_cs;
 static std::unordered_map<void*, ShaderInfo> s_ps;
@@ -112,12 +114,20 @@ static ShaderInfo Describe(const DWORD* code, bool ps) {
         if (c.name == "bDepthOfField" && c.set == 0) { s.tags |= kDofMix; s.dofBool = c.reg; }
         if (c.name == "bBokeh" && c.set == 0) s.bokehBool = c.reg;
         if (c.name == "bGodRays" && c.set == 0 && c.reg < 16) s.godBool = c.reg;
+        if (ps && c.set == 0 && c.reg < 16) {
+            static const char* kSw[SW_COUNT] = {"bGrain", "bColorization", "bColorizationBlendLUT", "bMonochrome", "bMotionBlur"};
+            for (int i = 0; i < SW_COUNT; ++i) if (c.name == kSw[i]) s.sw[i] = (int8_t)c.reg;
+        }
         // the god rays' own passes (PostFXGodRayDepthMask, ...Brighten, ...RadialBlur) and their separate apply pass
         if (ps && c.set == 2 && (c.name == "kf4MaskParam" || c.name == "kf4BrightenColor" || c.name == "kf4RadialParam0")) s.tags |= kGodRayGen;
         if (ps && c.set == 3 && c.name == "GodRayT" && c.reg < 16) { s.tags |= kGodRayApply; s.godTex = c.reg; }
         if ((c.name == "kf4ShadowParams" || c.name == "kPS_ShadowParams") && c.set == 2 && c.reg == 69) s.tags |= kLit;
         if (!ps && c.name == "kPTime") s.tags |= kParticleVS;
-        if (!ps && c.name.find("Bones") != std::string::npos) s.tags |= kSkinned;   // characters (kf4Bones, kVS_Bones)
+        if (!ps && c.name == "kf4Bones" && c.set == 2 && c.reg == 72) s.tags |= kSkinned;   // characters
+        if (!ps && c.name == "kf4World0" && c.set == 2 && c.reg == 4) s.tags |= kPlaced;     // anything with a place of its own
+        if (ps && c.name == "kPS_LightScatteringParameters") s.tags |= kScatter;             // light shafts of lamps
+        if (ps && c.name == "kf2VelocityScales") s.tags |= kVelocity;                        // motion blur: how the picture moves,
+        if (ps && c.name == "VelocityT") s.tags |= kVelBlur;                                 // and the blurred picture
         if (ps && c.name == "fDPixelSizePS") pixSize = true;
         if (ps && c.name == "Tex" && c.set == 3) texS0 = true;
     }
@@ -226,7 +236,9 @@ static void HudEdgesPresent();
 static void CharFrame();
 static void GpuKeys();
 static void BokehFrame();
-void ShadersPresent() { CharFrame(); GpuKeys(); BokehFrame(); if (g_cfg.dbgFxKeys) FlareKeys(); FlareLogFrame(); HudEdgesPresent(); }   // render thread, each Present
+void WorldLogFrame();
+void MotionFrame();
+void ShadersPresent() { MotionFrame(); WorldLogFrame(); CharFrame(); GpuKeys(); BokehFrame(); if (g_cfg.dbgFxKeys) FlareKeys(); FlareLogFrame(); HudEdgesPresent(); }   // render thread, each Present
 void ShadersFrame() {
     FxKeys();
     if (!g_cfg.dbgShaderDump) return;
@@ -704,6 +716,18 @@ static HRESULT WINAPI Hk_SetTex(IDirect3DDevice9* d, DWORD stage, IDirect3DBaseT
     if (stage < 4) s_texS[stage] = t;
     return o_SetTex(d, stage, t);
 }
+// ps_3_0: the picture in s0 as it is, with alpha 0 (what the game's motion blur writes where nothing moves)
+static IDirect3DPixelShader9* PlainPicture(IDirect3DDevice9* d) {
+    static const DWORD code[] = {0xFFFF0300, 0x05000051, 0xA00F0000, 0x3F800000, 0x3F800000, 0x3F800000, 0, 0x0200001F, 0x80000005, 0x90030000,
+        0x0200001F, 0x90000000, 0xA00F0800, 0x03000042, 0x800F0000, 0x90E40000, 0xA0E40800, 0x03000005, 0x800F0800, 0x80E40000, 0xA0E40000, 0x0000FFFF};
+    static IDirect3DPixelShader9* s = nullptr; static bool tried = false;
+    if (!tried) {
+        tried = true; bool was = g_modDraw; g_modDraw = true;
+        if (FAILED(d->CreatePixelShader(code, &s))) { s = nullptr; Log("Motion blur off: the plain picture shader was refused, the blur stays"); }
+        g_modDraw = was;
+    }
+    return s;
+}
 static HRESULT WINAPI Hk_SetPS(IDirect3DDevice9* d, IDirect3DPixelShader9* ps) {
     if (g_modDraw) return o_SetPS(d, ps);
     PerfScope pb(PF_BIND);
@@ -720,6 +744,8 @@ static HRESULT WINAPI Hk_SetPS(IDirect3DDevice9* d, IDirect3DPixelShader9* ps) {
         LeaveCriticalSection(&s_cs);
     }
     NoteBind(ps);
+    if (ps && !g_cfg.motionBlur && (s_curInfo.tags & kVelBlur)) if (IDirect3DPixelShader9* r = PlainPicture(d)) return o_SetPS(d, r);   // motion blur off
+    if (ps) if (IDirect3DPixelShader9* r = ShadowShader(d, s_curInfo.hash)) return o_SetPS(d, r);   // the mod's own shadow filter (shadows.cpp)
     if (s_curInfo.tags & kFxaaPass) { static int n = 0; if (n < 3) { ++n; Log("Anti-aliasing: the game binds its FXAA shader %08x", s_curInfo.hash); } }
     return o_SetPS(d, ps);
 }
@@ -742,6 +768,28 @@ struct GodRaysOff {
         if (!g_cfg.godRays && s_curGodReg >= 0 && s_psB[s_curGodReg]) { BOOL f = FALSE; o_SetPSB(d, s_curGodReg, &f, 1); on = true; }
     }
     ~GodRaysOff() { if (on) { BOOL t = TRUE; o_SetPSB(d, s_curGodReg, &t, 1); } }
+};
+// The game's film grain and color grading (its tint tables and its black and white), and motion blur: switches of the final mix too.
+struct MixOff {
+    IDirect3DDevice9* d; uint32_t was = 0;
+    explicit MixOff(IDirect3DDevice9* dev) : d(dev) {
+        if (!(s_curInfo.tags & kDofMix)) return;
+        const bool off[SW_COUNT] = {!g_cfg.gameGrain, !g_cfg.colorGrade, !g_cfg.colorGrade, !g_cfg.colorGrade, !g_cfg.motionBlur};
+        if (g_cfg.dbgPerf) {   // debug: which parts of the final mix the game has on (PostFXMain's switches, b0 to b12)
+            static uint32_t had[32]; static int lines = 0; uint32_t m = 0; bool known = lines >= 32;
+            for (int i = 0; i < 13; ++i) if (s_psB[i]) m |= 1u << i;
+            for (int i = 0; i < lines && !known; ++i) known = had[i] == m;
+            if (!known) { had[lines++] = m; Log("Final mix %08x:%s%s%s%s%s%s%s%s%s%s%s%s", s_curInfo.hash, m & 1 ? " motion-blur" : "", m & 2 ? " depth-of-field" : "", m & 4 ? " bloom" : "",
+                m & 8 ? " tonemap" : "", m & 16 ? " heat-haze" : "", m & 32 ? " mono" : "", m & 64 ? " grading" : "", m & 128 ? " grading2" : "", m & 256 ? " grain" : "", m & 1024 ? " halo" : "", m & 2048 ? " bokeh" : "", m & 4096 ? " god-rays" : ""); }
+        }
+        static uint32_t seen = 0;
+        for (int i = 0; i < SW_COUNT; ++i) {
+            const int r = s_curInfo.sw[i]; if (r < 0 || !s_psB[r]) continue;
+            if (!(seen >> i & 1)) { static const char* n[SW_COUNT] = {"film grain", "color grading", "color grading (two tables)", "black and white", "motion blur"}; seen |= 1u << i; Log("The game's final mix uses its %s", n[i]); }
+            if (off[i]) { BOOL f = FALSE; o_SetPSB(d, r, &f, 1); was |= 1u << i; }
+        }
+    }
+    ~MixOff() { for (int i = 0; i < SW_COUNT; ++i) if (was >> i & 1) { BOOL t = TRUE; o_SetPSB(d, s_curInfo.sw[i], &t, 1); } }
 };
 static IDirect3DTexture9* s_clearTex = nullptr;   // 1x1, all zero: no god rays
 static IDirect3DTexture9* ClearTex(IDirect3DDevice9* d) {
@@ -782,6 +830,10 @@ static bool BokehSkip() {
     }
     return skip;
 }
+static bool ShaftSkip() { return !g_cfg.lightShafts && (s_curInfo.tags & kScatter); }   // light shafts off: not drawn at all
+// Motion blur off: the game works out how the picture moves, draws the blurred picture and goes on with that one. The first pass is
+// left out, and in place of the second the picture goes on as it is (PlainPicture, put in by Hk_SetPS).
+static bool MotionBlurSkip() { return !g_cfg.motionBlur && (s_curInfo.tags & kVelocity); }
 static bool GodRaySkip() {
     if (!(s_curInfo.tags & (kGodRayGen | kGodRayApply))) return false;
     static uint32_t seen[8]; static int ns = 0;
@@ -799,6 +851,11 @@ static SetRS_t o_SetRS;
 static HRESULT WINAPI Hk_SetPSF(IDirect3DDevice9* d, UINT start, const float* f, UINT n) {
     if (g_modDraw) return o_SetPSF(d, start, f, n);
     if (f) for (UINT i = 0; i < n && start + i < 160; ++i) memcpy(s_psC[start + i], f + i * 4, 16);
+    // The fog's color is c24 in every shader that has fog, with how much of it there is at most in its fourth part.
+    if (!g_cfg.fog && f && start <= 24 && start + n > 24 && n <= 224) {
+        static float c[224 * 4]; memcpy(c, f, n * 16); c[(24 - start) * 4 + 3] = 0.f;
+        return o_SetPSF(d, start, c, n);
+    }
     return o_SetPSF(d, start, f, n);
 }
 // Web Rush view. Holding Web Rush shows the world from inside Spider-Man's mask: a tinted mask with two eye holes
@@ -847,82 +904,25 @@ struct TsJitter {
     }
     ~TsJitter() { if (set) o_SetVSF(d, 0, s_vsC[0], 2); }
 };
-// TAA's character mask (postfx.cpp): each draw with bones (a character) that the offset moved is drawn a second
-// time into the mask, the same way (its own vertex shader and constants, so the same place and depth), with a pixel
-// shader that writes 1, depth test "less or equal" against what the first drawing left and no depth write. Every
-// state changed for it is put back.
-IDirect3DSurface9* AaTaaMask(IDirect3DDevice9* dev, bool ps3, IDirect3DPixelShader9** ps);
-extern bool g_taaMaskClear;
-static std::unordered_map<void*, bool> s_vsIs3;
-template <class F> static void TaaMaskAfter(IDirect3DDevice9* d, bool jittered, F draw) {
-    if (!jittered || g_cfg.aaMode != 8 || !(s_curVsInfo.tags & kSkinned)) return;
-    IDirect3DVertexShader9* vs = nullptr;
-    d->GetVertexShader(&vs);
-    if (!vs) return;
-    bool ps3 = true;
-    auto it = s_vsIs3.find(vs);
-    if (it != s_vsIs3.end()) ps3 = it->second;
-    else {
-        UINT n = 0;
-        if (SUCCEEDED(vs->GetFunction(nullptr, &n)) && n >= 4) {
-            std::vector<DWORD> f(n / 4 + 1);
-            if (SUCCEEDED(vs->GetFunction(f.data(), &n))) ps3 = (f[0] & 0xFFFF) >= 0x0300;
-        }
-        s_vsIs3[vs] = ps3;
-    }
-    vs->Release();
-    IDirect3DPixelShader9* mps = nullptr;
-    IDirect3DSurface9* mask = AaTaaMask(d, ps3, &mps);
-    if (!mask) return;
-    bool clear = g_taaMaskClear;
-    IDirect3DSurface9* ds = nullptr;
-    d->GetDepthStencilSurface(&ds);
-    D3DSURFACE_DESC dd = {}, md = {};
-    bool ok = ds && SUCCEEDED(ds->GetDesc(&dd)) && SUCCEEDED(mask->GetDesc(&md)) && dd.Width == md.Width && dd.Height == md.Height;
-    if (ds) ds->Release();
-    g_modDraw = true;
-    IDirect3DSurface9* rt[4] = {};
-    for (DWORD i = 0; i < 4; ++i) d->GetRenderTarget(i, &rt[i]);
-    D3DVIEWPORT9 vp; d->GetViewport(&vp);
-    RECT sr; d->GetScissorRect(&sr);
-    IDirect3DPixelShader9* ps = nullptr; d->GetPixelShader(&ps);
-    static const D3DRENDERSTATETYPE kRs[] = {D3DRS_COLORWRITEENABLE, D3DRS_ALPHABLENDENABLE, D3DRS_SEPARATEALPHABLENDENABLE, D3DRS_ZENABLE,
-                                             D3DRS_ZWRITEENABLE, D3DRS_ZFUNC, D3DRS_STENCILENABLE, D3DRS_SRGBWRITEENABLE, D3DRS_FOGENABLE,
-                                             D3DRS_SCISSORTESTENABLE};
-    DWORD old[sizeof(kRs) / sizeof(kRs[0])];
-    for (size_t i = 0; i < sizeof(kRs) / sizeof(kRs[0]); ++i) d->GetRenderState(kRs[i], &old[i]);
-    d->SetRenderTarget(0, mask);
-    for (DWORD i = 1; i < 4; ++i) d->SetRenderTarget(i, nullptr);
-    if (clear) {                                   // the frame's first: the mask starts empty
-        D3DVIEWPORT9 full = {0, 0, md.Width, md.Height, 0.f, 1.f};
-        d->SetViewport(&full);
-        d->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
-        d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
-        d->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1.f, 0);
-        d->SetRenderState(D3DRS_SCISSORTESTENABLE, old[9]);
-    }
-    if (ok) {
-        d->SetViewport(&vp);
-        d->SetScissorRect(&sr);
-        d->SetPixelShader(mps);
-        d->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
-        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
-        d->SetRenderState(D3DRS_SEPARATEALPHABLENDENABLE, FALSE);
-        d->SetRenderState(D3DRS_ZENABLE, TRUE);
-        d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
-        d->SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
-        d->SetRenderState(D3DRS_STENCILENABLE, FALSE);
-        d->SetRenderState(D3DRS_SRGBWRITEENABLE, FALSE);
-        d->SetRenderState(D3DRS_FOGENABLE, FALSE);
-        draw();
-    }
-    for (DWORD i = 0; i < 4; ++i) { d->SetRenderTarget(i, rt[i]); if (rt[i]) rt[i]->Release(); }
-    d->SetViewport(&vp);
-    d->SetScissorRect(&sr);
-    d->SetPixelShader(ps);
-    if (ps) ps->Release();
-    for (size_t i = 0; i < sizeof(kRs) / sizeof(kRs[0]); ++i) d->SetRenderState(kRs[i], old[i]);
-    g_modDraw = false;
+// Motion of characters and moving objects for TAA (motion.cpp): draws of the color pass, which goes over a finished
+// depth buffer (it writes no depth), by a shader with a place of its own.
+void MotionDraw(IDirect3DDevice9* d, const float (*c)[4], bool bones, UINT start, UINT prims, HRESULT (*draw)(void*), void* ctx);
+template <class F> static void MotionAfter(IDirect3DDevice9* d, bool jittered, UINT start, UINT prims, F draw) {
+    if (!jittered || g_cfg.aaMode != 8 || !(s_curVsInfo.tags & (kSkinned | kPlaced)) || s_rsZWrite || s_rsBlend || !(s_curVsInfo.tags & kPlaced)) return;
+    MotionDraw(d, s_vsC, (s_curVsInfo.tags & kSkinned) != 0, start, prims, [](void* p) -> HRESULT { return (*(F*)p)(); }, &draw);
+}
+// Debug (remote command "world"): the next frame's world draws to the log, with their buffers.
+static volatile LONG s_worldLog = 0;
+void WorldLogNow() { s_worldLog = 1; }
+void WorldLogFrame() { if (s_worldLog == 2) s_worldLog = 0; else if (s_worldLog == 1) s_worldLog = 2; }
+static void WorldLogDraw(IDirect3DDevice9* d, bool jittered, UINT start, UINT prims) {
+    if (s_worldLog != 2 || !jittered) return;
+    IDirect3DVertexBuffer9* vb = nullptr; UINT off = 0, st = 0; D3DVERTEXBUFFER_DESC vd = {};
+    d->GetStreamSource(0, &vb, &off, &st); if (vb) { vb->GetDesc(&vd); vb->Release(); }
+    IDirect3DVertexDeclaration9* dc = nullptr; d->GetVertexDeclaration(&dc); char ds[160] = ""; int dn = 0;
+    if (dc) { D3DVERTEXELEMENT9 e[MAXD3DDECLLENGTH + 1]; UINT n = 0; if (SUCCEEDED(dc->GetDeclaration(e, &n))) for (UINT i = 0; i + 1 < n && dn < 130; ++i) dn += snprintf(ds + dn, sizeof(ds) - dn, " %d:%d+%d/%d", e[i].Stream, e[i].Usage, e[i].Offset, e[i].Type); dc->Release(); }
+    DWORD zw = 0; d->GetRenderState(D3DRS_ZWRITEENABLE, &zw); IDirect3DSurface9* rt = nullptr; d->GetRenderTarget(0, &rt); if (rt) rt->Release();
+    Log("  W vs %08x ps %08x rt %p zw %lu vb %p usage %lx pool %d size %u off %u stride %u start %u prims %u cam %.4f %.4f %.2f decl%s", s_curVsInfo.hash, s_curInfo.hash, rt, zw, vb, vd.Usage, vd.Pool, vd.Size, off, st, start, prims, s_vsC[0][0], s_vsC[1][1], s_vsC[3][3], ds);
 }
 struct ScreenOverlay {
     IDirect3DDevice9* d; bool set = false, skip = false;
@@ -1166,6 +1166,7 @@ void GpuProfPresentEnd(IDirect3DDevice9* d) {
         Log("%s", b);
     }
 }
+void GpuProfNow() { if (!s_gprof) { s_gprof = 1; Log("GPU profile requested"); } }      // debug (remote)
 static void GpuKeys() {
     if (!g_cfg.dbgPerf) return;
     static bool f11 = false;
@@ -1177,9 +1178,9 @@ static void GpuKeys() {
     if (k && !f10) { g_keepUnused = !g_keepUnused; Log("Unused passes (debug): %s", g_keepUnused ? "drawn, as the game does" : "left out"); }
     f10 = k;
 }
-static HRESULT WINAPI Hk_DrawP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT a, UINT b) { if (g_modDraw) return o_DrawP(d, t, a, b); PerfScope pm(PF_DRAWMOD); if (GameAaDraw(d)) return D3D_OK; s_dv = {1, a, PrimVerts(t, b), nullptr, 0}; NoteDraw(); CharNote(); FlareLogDraw(d); if (FlareSkip() || GodRaySkip() || BokehSkip()) return D3D_OK; GpuDraw(d); TsJitter tj(d); ScreenOverlay so(d); HudEdges he(d); UiView uv(d); WideDim wd(d); BokehOff g(d); GodRaysOff gr(d); GodRayApplyOff ga(d); if (so.skip) return D3D_OK; HRESULT hr; { PerfScope pd(PF_DRAW); hr = o_DrawP(d, t, a, b); } TaaMaskAfter(d, tj.set, [&] { o_DrawP(d, t, a, b); }); return hr; }
-static HRESULT WINAPI Hk_DrawIP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT a, UINT b, UINT c, UINT e, UINT f) { if (g_modDraw) return o_DrawIP(d, t, a, b, c, e, f); PerfScope pm(PF_DRAWMOD); if (GameAaDraw(d)) return D3D_OK; s_dv = {2, (UINT)(a + (INT)b), c, nullptr, 0}; NoteDraw(); CharNote(); FlareLogDraw(d); if (FlareSkip() || GodRaySkip() || BokehSkip()) return D3D_OK; GpuDraw(d); TsJitter tj(d); ScreenOverlay so(d); HudEdges he(d); UiView uv(d); WideDim wd(d); BokehOff g(d); GodRaysOff gr(d); GodRayApplyOff ga(d); if (so.skip) return D3D_OK; HRESULT hr; { PerfScope pd(PF_DRAW); hr = o_DrawIP(d, t, a, b, c, e, f); } TaaMaskAfter(d, tj.set, [&] { o_DrawIP(d, t, a, b, c, e, f); }); return hr; }
-static HRESULT WINAPI Hk_DrawPUP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT a, const void* b, UINT c) { if (g_modDraw) return o_DrawPUP(d, t, a, b, c); PerfScope pm(PF_DRAWMOD); if (GameAaDraw(d)) return D3D_OK; s_dv = {3, 0, PrimVerts(t, a), b, c}; NoteDraw(); CharNote(); FlareLogDraw(d); if (FlareSkip() || GodRaySkip() || BokehSkip()) return D3D_OK; GpuDraw(d); TsJitter tj(d); ScreenOverlay so(d); HudEdges he(d); UiView uv(d); WideDim wd(d); BokehOff g(d); GodRaysOff gr(d); GodRayApplyOff ga(d); if (so.skip) return D3D_OK; HRESULT hr; { PerfScope pd(PF_DRAW); hr = o_DrawPUP(d, t, a, b, c); } TaaMaskAfter(d, tj.set, [&] { o_DrawPUP(d, t, a, b, c); }); return hr; }
+static HRESULT WINAPI Hk_DrawP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT a, UINT b) { if (g_modDraw) return o_DrawP(d, t, a, b); PerfScope pm(PF_DRAWMOD); if (GameAaDraw(d)) return D3D_OK; s_dv = {1, a, PrimVerts(t, b), nullptr, 0}; NoteDraw(); CharNote(); FlareLogDraw(d); if (FlareSkip() || GodRaySkip() || BokehSkip() || ShaftSkip() || MotionBlurSkip()) return D3D_OK; GpuDraw(d); TsJitter tj(d); ScreenOverlay so(d); HudEdges he(d); UiView uv(d); WideDim wd(d); BokehOff g(d); GodRaysOff gr(d); GodRayApplyOff ga(d); MixOff mx(d); if (so.skip) return D3D_OK; HRESULT hr; { PerfScope pd(PF_DRAW); hr = o_DrawP(d, t, a, b); } WorldLogDraw(d, tj.set, a, b); MotionAfter(d, tj.set, a, b, [&] { return o_DrawP(d, t, a, b); }); return hr; }
+static HRESULT WINAPI Hk_DrawIP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, INT a, UINT b, UINT c, UINT e, UINT f) { if (g_modDraw) return o_DrawIP(d, t, a, b, c, e, f); PerfScope pm(PF_DRAWMOD); if (GameAaDraw(d)) return D3D_OK; s_dv = {2, (UINT)(a + (INT)b), c, nullptr, 0}; NoteDraw(); CharNote(); FlareLogDraw(d); if (FlareSkip() || GodRaySkip() || BokehSkip() || ShaftSkip() || MotionBlurSkip()) return D3D_OK; GpuDraw(d); TsJitter tj(d); ScreenOverlay so(d); HudEdges he(d); UiView uv(d); WideDim wd(d); BokehOff g(d); GodRaysOff gr(d); GodRayApplyOff ga(d); MixOff mx(d); if (so.skip) return D3D_OK; HRESULT hr; { PerfScope pd(PF_DRAW); hr = o_DrawIP(d, t, a, b, c, e, f); } WorldLogDraw(d, tj.set, e, f); MotionAfter(d, tj.set, e, f, [&] { return o_DrawIP(d, t, a, b, c, e, f); }); return hr; }
+static HRESULT WINAPI Hk_DrawPUP(IDirect3DDevice9* d, D3DPRIMITIVETYPE t, UINT a, const void* b, UINT c) { if (g_modDraw) return o_DrawPUP(d, t, a, b, c); PerfScope pm(PF_DRAWMOD); if (GameAaDraw(d)) return D3D_OK; s_dv = {3, 0, PrimVerts(t, a), b, c}; NoteDraw(); CharNote(); FlareLogDraw(d); if (FlareSkip() || GodRaySkip() || BokehSkip() || ShaftSkip() || MotionBlurSkip()) return D3D_OK; GpuDraw(d); TsJitter tj(d); ScreenOverlay so(d); HudEdges he(d); UiView uv(d); WideDim wd(d); BokehOff g(d); GodRaysOff gr(d); GodRayApplyOff ga(d); MixOff mx(d); if (so.skip) return D3D_OK; HRESULT hr; { PerfScope pd(PF_DRAW); hr = o_DrawPUP(d, t, a, b, c); } return hr; }
 static HRESULT WINAPI Hk_SetRS(IDirect3DDevice9* d, D3DRENDERSTATETYPE s, DWORD v) {
     if (g_modDraw) return o_SetRS(d, s, v);
     if (s == D3DRS_ALPHABLENDENABLE) s_rsBlend = v;

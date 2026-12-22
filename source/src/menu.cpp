@@ -182,10 +182,8 @@ static bool NeedsRestart() {
     const Settings &a = g_cfg, &b = s_startCfg;
     return a.renderer != b.renderer || a.width != b.width || a.height != b.height || a.refresh != b.refresh ||
            a.displayMode != b.displayMode || a.vsync != b.vsync || a.aspect != b.aspect || a.aa != b.aa ||
-           a.aniso != b.aniso || a.motionBlur != b.motionBlur || a.renderScale != b.renderScale ||
-           a.halo != b.halo || a.particles != b.particles || a.lightShafts != b.lightShafts ||
-           a.godRays != b.godRays || a.shadowDetail != b.shadowDetail || a.ssao != b.ssao ||
-           a.drawDistance != b.drawDistance || a.cityLife != b.cityLife || a.shadowNoPCF != b.shadowNoPCF ||
+           a.aniso != b.aniso || a.renderScale != b.renderScale ||
+           a.shadowDetail != b.shadowDetail || a.shadowRes != b.shadowRes || a.cityLife != b.cityLife || a.shadowNoPCF != b.shadowNoPCF ||
            a.modeFilter != b.modeFilter || a.cpuThreads != b.cpuThreads || a.dxvkHud != b.dxvkHud ||
            a.dxvkAniso != b.dxvkAniso || a.lodBias != b.lodBias || a.frameLatency != b.frameLatency || a.gpuNvidia != b.gpuNvidia;
 }
@@ -327,6 +325,13 @@ static void TabPerformance() {
 }
 
 static void TabGraphics() {
+    ImGui::SeparatorText("Overall look");
+    ImGui::TextWrapped("Now: %s", SettingsLookNow() == 0 ? "the game's original look" : SettingsLookNow() == 1 ? "the mod's improved look" : "your own mix");
+    if (ImGui::Button("Original look")) { SettingsLook(0); PatchesUpdate(); s_changed = true; }
+    Tip("Everything as the game draws it by itself at its best settings: all of its effects on, none of the mod's improvements. Resolution, field of view, camera and controls stay as they are.");
+    ImGui::SameLine();
+    if (ImGui::Button("Improved look")) { SettingsLook(1); PatchesUpdate(); s_changed = true; }
+    Tip("The mod's improvements: TAA, sharp and smooth shadows, longer draw distance, 16x texture filtering.");
     ImGui::SeparatorText("Anti-aliasing");
     static const char* am[] = {"Off", "FXAA (the game's)", "FXAA Ultra", "SMAA Low", "SMAA Medium", "SMAA High", "SMAA Ultra", "Temporal SMAA", "TAA"};
     static const int amv[] = {0, 1, 6, 2, 3, 4, 5, 7, 8};
@@ -335,10 +340,12 @@ static void TabGraphics() {
            "shape of each edge and keeps textures crisp. FXAA Ultra catches more faint and long edges than FXAA, "
            "then sharpens everything but the edges, so textures stay crisp. Temporal SMAA adds a second sample per pixel from the "
            "frame before (the camera moves a quarter pixel each frame), which calms shimmering on thin and shiny detail. TAA blends "
-           "many frames, each seen from a slightly different spot: the most stable picture, a little softer; characters keep "
-           "their detail. TAA is the default. Applies at once.");
+           "many frames, each seen from a slightly different spot, and follows characters and cars by their own motion: the most "
+           "stable picture, for wires and fences too. TAA is the default. Applies at once.");
     if (g_cfg.aaMode == 8)
         SliderF("TAA sharpness", &g_cfg.taaSharp, 0.f, 1.f, "%.2f", "How much TAA's picture is sharpened (contrast-adaptive, so edges do not ring). 0 shows TAA as it blends.");
+    if (g_cfg.aaMode == 8)
+        Check("SMAA where TAA has nothing yet", &g_cfg.taaSmaa, "What has just come into view has no earlier frames to blend with: SMAA Ultra smooths it until it has.");
     ImGui::TextDisabled("For supersampling on top, raise Render scale on the Display tab (140%% is about 2x, 200%% is 4x).");
     ImGui::SeparatorText("Quality");
     static const char* pn[] = {"Very Low", "Low", "Medium", "High", "Amazing", "Custom"};
@@ -353,18 +360,26 @@ static void TabGraphics() {
     ComboI("Texture filtering", &g_cfg.aniso, af, afv, 5);
     static const char* sd[] = {"Low", "Medium", "High", "Very High"}; static const int sdv[] = {1, 2, 3, 4};
     ComboI("Shadow detail", &g_cfg.shadowDetail, sd, sdv, 4);
-    static const char* sr[] = {"Automatic", "1024", "2048", "4096", "8192"}; static const int srv[] = {0, 1024, 2048, 4096, 8192};
-    ComboI("Shadow resolution", &g_cfg.shadowRes, sr, srv, 5, "Size of the shadow map. Automatic is the game's own: 1024 to 4096 by shadow detail. 8192 gives the sharpest shadows.");
-    static const char* so[] = {"Off", "Low", "High"}; static const int sov[] = {0, 1, 3};
-    ComboI("Ambient occlusion", &g_cfg.ssao, so, sov, 3);
+    static const char* sr[] = {"Automatic", "1024", "2048", "4096", "8192", "16384"}; static const int srv[] = {0, 1024, 2048, 4096, 8192, 16384};
+    ComboI("Shadow resolution", &g_cfg.shadowRes, sr, srv, 6, "Size of the shadow map. Automatic goes by shadow detail: 1024 to 8192. 16384 needs about 1 GB of graphics memory by itself.");
+    RestartTag();
     static const char* lmh[] = {"Low", "Medium", "High"}; static const int lmhv[] = {1, 2, 3};
-    ComboI("Light shafts", &g_cfg.lightShafts, lmh, lmhv, 3);
     static const char* lmhv4[] = {"Low", "Medium", "High", "Very High"}; static const int lmhv4v[] = {1, 2, 3, 4};
-    ComboI("Particles", &g_cfg.particles, lmhv4, lmhv4v, 4);
-    ComboI("Draw distance", &g_cfg.drawDistance, lmhv4, lmhv4v, 4,
-           "How far away the city's detail is drawn. High is the most the game's launcher offers; Very High is the engine's full distance.");
     ComboI("City life density", &g_cfg.cityLife, lmh, lmhv, 3,
            "Traffic and pedestrians. PCGamingWiki: Low can stop street-level audio from cutting out on some systems.");
+    ImGui::SeparatorText("Applies at once");
+    static const char* sq[] = {"Normal", "Far", "Maximum"}; static const int sqv[] = {0, 1, 2};
+    ComboI("Shadow distance", &g_cfg.shadowDist, sq, sqv, 3, "How far away things still cast a shadow: the game's own distance, 1.25 or 2 times it.");
+    Check("Smooth shadows", &g_cfg.shadowPlus, "Spreads the shadow map better over near and far, and softens its steps. Off: the game's own, blocky at a distance.");
+    static const char* so[] = {"Off", "Low", "High"}; static const int sov[] = {0, 1, 3};
+    ComboI("Ambient occlusion", &g_cfg.ssao, so, sov, 3);
+    static const char* ls[] = {"Off", "Low", "Medium", "High"}; static const int lsv[] = {0, 1, 2, 3};
+    ComboI("Light shafts", &g_cfg.lightShafts, ls, lsv, 4, "The beams of lamps and headlights.");
+    ComboI("Particles", &g_cfg.particles, lmhv4, lmhv4v, 4);
+    static const char* dd[] = {"Low", "Medium", "High", "Very High", "Ultra", "Maximum"}; static const int ddv[] = {1, 2, 3, 4, 5, 6};
+    ComboI("Draw distance", &g_cfg.drawDistance, dd, ddv, 6,
+           "How far away the city's detail is drawn. High is the most the game's launcher offers, Very High is the engine's full distance, "
+           "Ultra is 2 and Maximum 4 times that.");
     Check("God rays", &g_cfg.godRays);
     Check("Depth of field", &g_cfg.dof);
     Check("Motion blur", &g_cfg.motionBlur);
@@ -372,16 +387,19 @@ static void TabGraphics() {
     Check("Heat haze", &g_cfg.heat);
     Check("Halo glow", &g_cfg.halo);
     Check("Lens flare", &g_cfg.lensFlare, "The blue streak lines and star flares on lights, and the lens flares in the city.");
-    Check("HUD at screen edges", &g_cfg.hudEdges, "On a screen wider than 16:9 (ultrawide), the HUD's corner and side pieces sit at the screen's edges. Off: the whole HUD stays in the middle 16:9 part, as on a 16:9 screen. Menus always stay in the middle.");
+    Check("Fog", &g_cfg.fog, "The haze over the distance. Off shows the far city clearly, which is not how the game was meant to look.");
+    Check("Color grading", &g_cfg.colorGrade, "The tint some missions, cutscenes and special views give the whole picture.");
+    Check("The game's film grain", &g_cfg.gameGrain);
+    Check("Camera shake", &g_cfg.cameraShake, "The camera's jolts from blows, crashes and explosions.");
     Check("Web Rush overlay", &g_cfg.webRushOverlay, "The view from inside Spider-Man's mask while you hold Web Rush: the tint and the hex-patterned lenses. Off shows the world as it is (the target markers stay).");
     ImGui::BeginDisabled(!g_cfg.webRushOverlay);
     Check("Fit the Web Rush overlay to the screen", &g_cfg.screenFxFit, "The overlay is made for the game's own field of view on a 16:9 screen. With a wider field of view or an ultrawide screen its edges showed: hard edges, light strips at the sides and the lenses shrunk into the middle. This draws it as the game would at its own field of view, stretched to the width of wider screens.");
     ImGui::EndDisabled();
+    Check("HUD at screen edges", &g_cfg.hudEdges, "On a screen wider than 16:9 (ultrawide), the HUD's corner and side pieces sit at the screen's edges. Off: the whole HUD stays in the middle 16:9 part, as on a 16:9 screen. Menus always stay in the middle.");
     Check("Compatible shadow filtering", &g_cfg.shadowNoPCF,
-          "Turn on if shadows flicker, look blocky or vanish (mostly an AMD / Intel problem on DirectX 9).");
+          "Turn on if shadows flicker, look blocky or vanish (mostly an AMD / Intel problem on DirectX 9). Needs a restart.");
     if (s_changed) g_cfg.preset = 5;
     s_changed = s_changed || before;
-    ImGui::TextDisabled("Quality options apply after a restart.");
 
     ImGui::SeparatorText("Vulkan (DXVK)");
     ImGui::BeginDisabled(g_cfg.renderer != R_VULKAN);
@@ -547,7 +565,7 @@ static void TabAbout() {
     ImGui::BulletText("B or Escape closes the menu");
     ImGui::SeparatorText("Built with");
     ImGui::BulletText("DXVK %s - Vulkan translation (zlib license)", "3.2.1");
-    ImGui::BulletText("SDL2 - controller support (zlib license)");
+    ImGui::BulletText("SDL 3 - controller support (zlib license)");
     ImGui::BulletText("Dear ImGui - this menu (MIT license)");
 }
 
