@@ -20,11 +20,11 @@ volatile float g_shDbg[16] = {};            // debug (remote "shd"): 0 the mod's
 // ------------------------------------------------------------------ the size of the shadow map
 // 0x6B051D (start) and 0x6B24D7 (new display settings) pick it by the shadow quality: 1024, 1024, 2048, 4096, and 8192 for a level the
 // launcher never offers. The mod's size takes the place of all of them.
-int ShadowMapWanted() {
-    if (g_cfg.shadowRes) return g_cfg.shadowRes;
+int ShadowMapAuto() {
     static const int kAuto[5] = {1024, 1024, 2048, 4096, 8192};       // twice the game's: the filter below is as soft as the game's at half of it
     return kAuto[g_cfg.shadowDetail < 0 ? 0 : g_cfg.shadowDetail > 4 ? 4 : g_cfg.shadowDetail];
 }
+int ShadowMapWanted() { return g_cfg.shadowRes ? g_cfg.shadowRes : ShadowMapAuto(); }
 static bool ShadowSizeInstall() {
     const int sz = ShadowMapWanted();
     if (sz != 1024 && sz != 2048 && sz != 4096 && sz != 8192) return false;

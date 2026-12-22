@@ -22,6 +22,8 @@ struct Item {
     int  (*choices)(Choice* out);      // fills at most 32, returns the count
     int  (*get)();
     bool (*set)(int v);                // true when the change applies the next time the game starts
+    bool round = false;                // choices without an order: the arrows go round. The others stop at their first and last one, so the
+                                       // right arrow never leads from the highest to the lowest
 };
 static void C(Choice& c, int v, const char* key) { c.v = v; snprintf(c.key, sizeof(c.key), "%s", key); }
 static int OnOff(Choice* c) { C(c[0], 0, "ASMR_OFF"); C(c[1], 1, "ASMR_ON"); return 2; }
@@ -52,21 +54,24 @@ static int NumberChoices(bool fps, Choice* c) {
 static const int kRes[][2] = {{1280, 720}, {1280, 800}, {1280, 1024}, {1366, 768}, {1440, 900}, {1600, 900}, {1680, 1050}, {1920, 1080},
     {1920, 1200}, {2560, 1080}, {2560, 1440}, {2560, 1600}, {3440, 1440}, {3840, 1600}, {3840, 2160}, {5120, 1440}, {5120, 2160}, {7680, 2160}};
 static int ResChoices(Choice* c) {
-    C(c[0], 0, "ASMR_DESKTOP");
-    int m = 1;
-    static bool have[32]; static bool listed = false;
+    int m = 0; bool placed = false;           // DESKTOP comes beside the size it stands for, as AUTO does in the other lists
+    static bool have[32]; static bool listed = false; static int deskW = 0, deskH = 0;
     if (!listed) {
         listed = true;
         DEVMODEW dm = {}; dm.dmSize = sizeof(dm);
         for (DWORD i = 0; EnumDisplaySettingsW(nullptr, i, &dm); ++i)
             for (int r = 0; r < (int)(sizeof(kRes) / sizeof(kRes[0])); ++r)
                 if ((int)dm.dmPelsWidth == kRes[r][0] && (int)dm.dmPelsHeight == kRes[r][1]) have[r] = true;
+        memset(&dm, 0, sizeof(dm)); dm.dmSize = sizeof(dm);
+        if (EnumDisplaySettingsW(nullptr, ENUM_REGISTRY_SETTINGS, &dm)) { deskW = (int)dm.dmPelsWidth; deskH = (int)dm.dmPelsHeight; }
     }
-    for (int r = 0; r < (int)(sizeof(kRes) / sizeof(kRes[0])) && m < 32; ++r) {
+    for (int r = 0; r < (int)(sizeof(kRes) / sizeof(kRes[0])) && m < 31; ++r) {
+        if (!placed && (kRes[r][0] > deskW || (kRes[r][0] == deskW && kRes[r][1] > deskH))) { C(c[m++], 0, "ASMR_DESKTOP"); placed = true; }
         if (!have[r] && !(g_cfg.width == kRes[r][0] && g_cfg.height == kRes[r][1])) continue;
         char k[24]; snprintf(k, 24, "ASMR_R_%dX%d", kRes[r][0], kRes[r][1]);
         C(c[m++], kRes[r][0] << 16 | kRes[r][1], k);
     }
+    if (!placed) C(c[m++], 0, "ASMR_DESKTOP");
     return m;
 }
 
@@ -75,11 +80,11 @@ static const Item kVideo[] = {
         [](int v) { g_cfg.width = v >> 16; g_cfg.height = v & 0xffff; return true; }},
     {"ASMR_ASPECT_RATIO", [](Choice* c) { C(c[0], 4, "ASMR_AUTO"); C(c[1], 0, "ASMR_AR_5_4"); C(c[2], 1, "ASMR_AR_4_3"); C(c[3], 2, "ASMR_AR_16_10");
                                           C(c[4], 3, "ASMR_AR_16_9"); C(c[5], 5, "ASMR_AR_21_9"); C(c[6], 6, "ASMR_AR_32_9"); return 7; },
-     [] { return g_cfg.aspect; }, [](int v) { g_cfg.aspect = v; return true; }},
+     [] { return g_cfg.aspect; }, [](int v) { g_cfg.aspect = v; return true; }, true},
     {"ASMR_RENDER_SCALE", [](Choice* c) { int m = 0; for (int p = 50; p <= 200; p += 10) { char k[24]; snprintf(k, 24, "ASMR_P_%d", p); C(c[m++], p, k); } return m; },
         [] { return g_cfg.renderScale; }, [](int v) { g_cfg.renderScale = v; return true; }},
     {"ASMR_DISPLAY_MODE", [](Choice* c) { C(c[0], DM_FULLSCREEN, "ASMR_FULLSCREEN"); C(c[1], DM_BORDERLESS, "ASMR_BORDERLESS"); C(c[2], DM_WINDOWED, "ASMR_WINDOWED"); return 3; },
-        [] { return g_cfg.displayMode; }, [](int v) { g_cfg.displayMode = v; return true; }},
+        [] { return g_cfg.displayMode; }, [](int v) { g_cfg.displayMode = v; return true; }, true},
     {"ASMR_VSYNC", OnOff, [] { return g_cfg.vsync; }, [](int v) { g_cfg.vsync = v; return true; }},
     {"ASMR_FRAME_RATE", [](Choice* c) { return NumberChoices(true, c); }, [] { return g_cfg.fpsCap > 0 ? g_cfg.fpsCap : 0; },
         [](int v) { g_cfg.fpsCap = v; PatchesUpdate(); return false; }},
@@ -120,7 +125,7 @@ static const Item kVideo[] = {
 };
 // The whole look at once: as the game draws it by itself, or with the mod's improvements (SettingsLook).
 static const Item kGraphics[] = {
-    {"ASMR_LOOK", [](Choice* c) { C(c[0], 0, "ASMR_ORIGINAL"); C(c[1], 1, "ASMR_IMPROVED"); C(c[2], 2, "ASMR_CUSTOM"); return 3; },
+    {"ASMR_LOOK", [](Choice* c) { C(c[0], 0, "ASMR_ORIGINAL"); C(c[1], 1, "ASMR_IMPROVED"); C(c[2], 2, "ASMR_CUSTOM"); return SettingsLookNow() == 2 ? 3 : 2; },   // CUSTOM is only there while it is the case
         [] { return SettingsLookNow(); }, [](int v) { if (v < 2) { SettingsLook(v); PatchesUpdate(); } return v < 2; }},
     {"ASMR_PRESET", [](Choice* c) { C(c[0], 0, "ASMR_VERY_LOW"); C(c[1], 1, "ASMR_LOW"); C(c[2], 2, "ASMR_MEDIUM"); C(c[3], 3, "ASMR_HIGH");
                                      C(c[4], 4, "ASMR_AMAZING"); C(c[5], 5, "ASMR_CUSTOM"); return 6; },
@@ -130,8 +135,8 @@ static const Item kGraphics[] = {
         [](int v) { g_cfg.aniso = v; g_cfg.dxvkAniso = v == 16; return Custom(); }},
     {"ASMR_SHADOW_QUALITY", [](Choice* c) { C(c[0], 1, "ASMR_LOW"); C(c[1], 2, "ASMR_MEDIUM"); C(c[2], 3, "ASMR_HIGH"); C(c[3], 4, "ASMR_VERY_HIGH"); return 4; },
         [] { return g_cfg.shadowDetail; }, [](int v) { g_cfg.shadowDetail = v; return Custom(); }},
-    {"ASMR_SHADOW_RES", [](Choice* c) { C(c[0], 0, "ASMR_AUTO"); C(c[1], 1024, "ASMR_N_1024"); C(c[2], 2048, "ASMR_N_2048"); C(c[3], 4096, "ASMR_N_4096");
-                                        C(c[4], 8192, "ASMR_N_8192"); return 5; },
+    {"ASMR_SHADOW_RES", [](Choice* c) { int m = 0; for (int v = 1024; v <= 8192; v *= 2) { char k[24]; snprintf(k, 24, "ASMR_N_%d", v); C(c[m++], v, k);
+                                                                                                          if (v == ShadowMapAuto()) C(c[m++], 0, "ASMR_AUTO"); } return m; },
         [] { return g_cfg.shadowRes; }, [](int v) { g_cfg.shadowRes = v; return true; }},
     {"ASMR_SHADOW_DIST", [](Choice* c) { C(c[0], 0, "ASMR_NORMAL"); C(c[1], 1, "ASMR_FAR"); C(c[2], 2, "ASMR_MAXIMUM"); return 3; },
         [] { return g_cfg.shadowDist; }, [](int v) { g_cfg.shadowDist = v; return false; }},
@@ -172,7 +177,7 @@ template<int B> static int PadChoices(Choice* c) {
 }
 template<int B> static int PadGet() { int m[PAD_MAPPED]; PadMap(m); return m[B]; }
 template<int B> static bool PadSet(int v) { PadMapSet(B, v); return false; }
-#define PAD_ROW(label, b) {label, PadChoices<b>, PadGet<b>, PadSet<b>}
+#define PAD_ROW(label, b) {label, PadChoices<b>, PadGet<b>, PadSet<b>, true}
 static const Item kController[] = {
     PAD_ROW("ASMR_BTN_JUMP", 0), PAD_ROW("ASMR_BTN_ATTACK", 2), PAD_ROW("ASMR_BTN_WEB_SHOOT", 1), PAD_ROW("ASMR_BTN_DODGE", 3),
     PAD_ROW("ASMR_BTN_SWING_R", 7), PAD_ROW("ASMR_BTN_SWING_L", 6), PAD_ROW("ASMR_BTN_WEB_RUSH", 5), PAD_ROW("ASMR_BTN_WEB_PULL", 4),
@@ -321,12 +326,14 @@ static void Move(int pg, int d) {
     F<float>(0x1c0) = kCool;
 }
 
-static void Change(int pg, int d) {
+static void Change(int pg, int d, bool round = false) {
     int n; const Item* it = PageItems(pg, &n);
     const Item& item = it[s_sel[pg]];
     Choice c[32]; int m = item.choices(c);
     if (m < 2) return;
-    int i = (CurrentIndex(item, c, m) + d + m) % m;
+    int i = CurrentIndex(item, c, m) + d;
+    if ((i < 0 || i >= m) && m > 2 && !round && !item.round) return;
+    i = (i + m) % m;
     bool restart = item.set(c[i].v);
     SettingsSave();
     if (pg == 1) PageTexts(pg);                             // a preset changes the other rows, and a row the preset's
@@ -358,6 +365,8 @@ static void PageInput(int pg) {
     }
 }
 
+static bool s_clickUp = true;               // the button was up since the last click: one click is one step, however long it is held
+
 // The mouse on a page's rows, as on the game's own: a row is selected when the mouse moves onto it; a click on it
 // changes it (left arrow: back, anywhere else: forward).
 static bool PageMouse(int pg, const int* d) {
@@ -370,7 +379,8 @@ static bool PageMouse(int pg, const int* d) {
     bool ready = F<float>(0x1c0) <= 0.f && F<uint8_t>(0x1c4);
     if (slot >= 0 && ready) {
         int i = s_off[pg] + slot;
-        bool click = Pressed(kClick, -1);
+        bool click = Pressed(kClick, -1) && s_clickUp;
+        if (click) s_clickUp = false;
         if (s_sel[pg] != i && (slot != s_lastHover || click)) {
             Highlight(s_sel[pg] - s_off[pg], false);
             s_sel[pg] = i;
@@ -378,7 +388,11 @@ static bool PageMouse(int pg, const int* d) {
             Highlight(slot, true);
             TabSound(0x1c);
         }
-        if (click && s_sel[pg] == i) Change(pg, part == s_slot[slot].oLeft ? -1 : 1);
+        if (click && s_sel[pg] == i) {
+            const Row& r = s_slot[slot];
+            bool left = hit == r.opt && part == r.oLeft, right = hit == r.opt && part == r.oRight;
+            Change(pg, left ? -1 : 1, !left && !right);
+        }
     }
     if (ready) s_lastHover = slot;
     return slot >= 0;
@@ -463,6 +477,7 @@ typedef void (__fastcall* CloseTab_t)(uint8_t* self);
 static void __fastcall Hk_State(uint8_t* self, void* edx, int arg) {
     if (self != s_self || s_open < 0) { o_State(self, edx, arg); return; }
     int pg = s_open;
+    if (!Pressed(kClick, -1)) s_clickUp = true;
     // the game's own function, held off its rows by the cool-down: it moves the menu's pointer with the mouse
     float cd = F<float>(0x1c0);
     F<float>(0x1c0) = 16.f;
@@ -604,10 +619,38 @@ static int __fastcall Hk_CEvent(uint8_t* c, void* edx, uint32_t ev, void* data) 
     return o_CEvent(c, edx, ev, data);
 }
 
+// ------------------------------------------------------------------ the menus' keys
+// GameLogic keeps four places for each action's keys (0x106F7840, 0x70 bytes an action, 0x1c a key: kind, key, four unused, flags) and
+// fills the menus' two (up/down, left/right) with W A S D and the arrow keys. Then it reads input.dat, which the game comes with, and that
+// takes the arrow keys away again (it has W A S D only). They are put back into the free places, before the game takes the table over.
+static void MenuKeys() {
+    struct Key { int kind, key, z[4]; uint16_t flags, pad; };
+    static_assert(sizeof(Key) == 0x1c, "key size");
+    static const struct { int action, neg, pos; } kArrows[] = {{kAxisH, 48, 49}, {kAxisV, 50, 51}};      // left, right; up, down
+    const int* ids = (const int*)GL(0x105ad3d8);
+    Key* table = (Key*)GL(0x106f7840);
+    if (*(Key**)GL(0x106784dc) != table || ids[0] != 0x19) { Log("Menu keys: this GameLogic.dll is not the known version"); return; }
+    auto keys = [&](int action) -> Key* { for (int i = 0; i < 99; ++i) if (ids[i] == action) return table + i * 4; return nullptr; };
+    auto add = [&](int action, int key, uint16_t flags) {
+        Key* k = keys(action);
+        if (!k) return 0;
+        int n = 0;
+        for (; n < 4 && k[n].kind; ++n) if (k[n].kind == 2 && k[n].key == key) return 0;     // there already
+        if (n == 0 || n == 4) return 0;
+        for (int i = 0; i < n; ++i) k[i].flags |= 0x100;                                      // more than one key
+        k[n] = Key{2, key, {}, flags, 0};
+        return 1;
+    };
+    int n = 0;
+    for (auto& a : kArrows) n += add(a.action, a.pos, 0x500) + add(a.action, a.neg, 0x501);
+    Log("Menu keys: arrow keys %s (%d of 4)", n == 4 ? "added" : n ? "added in part" : "there already", n);
+}
+
 // ------------------------------------------------------------------ install
 void NativeMenuInstall(HMODULE gameLogic) {
     if (gl || !gameLogic) return;
     gl = (uint8_t*)gameLogic;
+    MenuKeys();
     if (!g_cfg.nativeRows) { Log("Settings menu tabs off (setting)"); return; }
     bool known = Expect(0x105178d0, "55 8B EC 83 E4 F8 81 EC A4 00 00 00") && Expect(0x1051a220, "55 8B EC 83 E4 F8 8B 45 08 83 EC 3C") &&
                  Expect(0x10518470, "55 8B EC 83 E4 F8 83 EC 10 A1") && Expect(0x1051aa10, "55 8B EC 83 E4 F8 83 EC 64 A1") &&

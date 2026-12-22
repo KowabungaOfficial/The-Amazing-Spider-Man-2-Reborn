@@ -147,6 +147,11 @@ saves.cpp, nativemenu.cpp, pausemenu.cpp
   LOAD GAME, the three Settings tabs and the pause menu's QUIT GAME are made
   while the game runs, from copies of the game's own rows (the engine can copy
   an entity). See the notes at the top of each file.
+  Clicks on a row name the part of the model under the pointer by its place in
+  the list of names (0 line, 1 words, 2 left arrow, 3 right arrow; seen in the
+  game). Lists with an order stop at their ends, the others (Item::round) and
+  those of two choices go round. The menus' arrow keys: input.dat takes
+  them out of Gamelogic.dll's key table (0x106F7840); MenuKeys puts them back.
 buttons.cpp
   Button pictures of other pads are drawn into copies of the game's font
   textures.

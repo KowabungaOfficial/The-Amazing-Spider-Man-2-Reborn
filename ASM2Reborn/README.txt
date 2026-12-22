@@ -1,4 +1,4 @@
-The Amazing Spider-Man 2 Reborn 1.10
+The Amazing Spider-Man 2 Reborn 1.11
 ====================================
 
 Modern PC fixes and options for The Amazing Spider-Man 2 (2014, Beenox).

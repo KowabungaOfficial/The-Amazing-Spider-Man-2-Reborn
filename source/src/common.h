@@ -16,7 +16,7 @@
 #include <vector>
 
 #define ASMR_NAME    "Amazing Spider-Man 2 Reborn"
-#define ASMR_VERSION "1.10"
+#define ASMR_VERSION "1.11"
 
 // ---------------------------------------------------------------- logging
 void Log(const char* fmt, ...);
@@ -212,6 +212,7 @@ bool CutsceneActive();
 bool LoadingScreenUp();
 int GameShadowSize();
 int ShadowMapWanted();
+int ShadowMapAuto();                // the size AUTO stands for
 void ShadowsInstall();
 void ShadowsFrame(IDirect3DDevice9* dev);          // render thread, each Present
 IDirect3DPixelShader9* ShadowShader(IDirect3DDevice9* dev, uint32_t hash);   // the mod's shader in place of the game's, or null
