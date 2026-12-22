@@ -1,0 +1,141 @@
+Building The Amazing Spider-Man 2 Reborn
+========================================
+Cross-compiled on Linux with MinGW-w64 (i686-w64-mingw32-g++, C++17).
+
+Dependencies (./get-deps.sh downloads the first three into deps/; build.sh
+also takes IMGUI, MH and SDL from the environment; SMAA is in src/smaa):
+  Dear ImGui 1.91.9b   https://github.com/ocornut/imgui
+  SDL2 2.32.10 (MinGW, static, i686)  https://github.com/libsdl-org/SDL
+  MinHook (6c159f4)    https://github.com/TsudaKageyu/minhook
+  DXVK 3.2.1           https://github.com/doitsujin/dxvk  (d3d9 only, built
+                       separately; the built d3d9.dll is in ASM2Reborn/dxvk)
+  SMAA (71c806a)       https://github.com/iryoku/smaa  (MIT)
+
+Run ./get-deps.sh, then ./build.sh. It writes out/d3d9.dll.
+
+The code comes from The Amazing Spider-Man Reborn, whose BUILDING.txt has the
+notes on the anti-aliasing, post-processing and controller code that both
+share: https://github.com/KowabungaOfficial/The-Amazing-Spider-Man-Reborn
+
+
+The two programs
+----------------
+Game.exe (base 0x400000, never moved) is the engine: loop, renderer, physics,
+input, menus' drawing. Data\Gamelogic.dll (made for 0x10000000, moved by
+Windows) is the game: Spider-Man, cameras, missions, HUD, menus' behaviour.
+Gamelogic.dll calls the engine through tables of functions it keeps in
+0x105f75xx (engine_ui.h). Addresses below 0x10000000 are Game.exe's.
+
+The mod looks at the bytes of each place before it hooks or changes it, and
+leaves out (with a line in the log) what does not match. No package and no
+program file is changed on disk.
+
+
+Design notes, by file
+---------------------
+patches.cpp
+  Frame time    the loop's shortest and longest frame time (0xCE0100, +0 and
+                +4) both get the measured frame time.
+                The loop also sleeps until the shortest one is over (0x7B6455);
+                that jump is always taken now, or one slow frame would hold
+                every next one to its own length (the first screen crawled at
+                20 FPS). VSync or the mod's limiter set the pace.
+  Logic ticks   the world's update (0x74B5F0) adds up time and runs a tick
+                (0x742E10) for each 1/60 s of it. The tick's length
+                (0xDB9664) becomes the frame's (a hair shorter, so there is
+                exactly one a frame), never longer than 1/60 s.
+  Even pacing   what a frame's length is smoothed by is owed, and paid back:
+                at once when it is more than half a frame, and a frame far
+                off the target adds to it. Nothing is dropped, or the game
+                would run slow whenever the PC stays below the chosen rate.
+  Soundtracks   AsmrTrackStep gives a cutscene's sound tracks their steps.
+                Logic and drawing are separate threads: two logic steps can
+                fall between two pictures, and both count. The game also asks
+                twice in one step, right after the first time; that one gets
+                what is left. A track plays several sounds one after another,
+                some less than half a second apart: each starts its own
+                clock.
+  Cameras       0x71D0B0 turns a camera object into the view it is drawn and
+                culled with: +4 flags, +0x30 matrix, +0xC4 vertical field of
+                view, +0xC8 shape (-1: the screen's, 0xCF07D4), +0xCC / +0xD0
+                near and far, +0x104 / +0x108 width and height of the flat
+                ones (+0x10C bit 3), +0x114 layers. The world's cameras get
+                the field of view chosen; the object is put back at once.
+  Shape         the game writes 16:9 to 0xCF07D4 and a 16:9 rectangle to
+                0xCF07D8 (the picture) and 0xDB0320 (the canvas of the flat
+                screens). The mod writes the screen's shape and the whole
+                back buffer to the first two, and keeps a 16:9 rectangle for
+                the canvas. The game writes the shape again whenever it takes
+                its video settings (0x6B0B10, 0x6B0B1A: the constants are
+                changed), and four places divide the canvas' shape by the
+                cameras' (0x65EB9A, 0x65FC97, 0x66161C, 0x6D9218: they read
+                16:9 of the mod's). The pause menu's cameras name 16:9 as
+                their own shape and get the screen's, except those that draw
+                a picture for a 16:9 plane (+0x114 = 0x20: the pause menu's
+                pages, the small map). On screens narrower than 16:9 menu
+                cameras get a wider view and flat ones more height.
+  Fades         0x6D8050 draws one plain rectangle of the flat layer, in
+                pixels. One across the whole canvas is given the whole
+                picture.
+cutscene.cpp
+  Story cutscenes are found by Gamelogic.dll's CutscenePlayer objects, loading
+  screens by HUDLoadingScreen. The hand-over from a flight over the city to
+  play (0x1034D270) moves Spider-Man by a share of a distance per frame, with
+  no regard to the frame's length: above 60 FPS he went too far, and mission 2
+  stopped. Its step is scaled to the frame's length.
+camera.cpp
+  Auto-centering: the game turns the camera, then none, half or all of that
+  turn is kept for the cameras on foot (the fight cameras never turn). Standing distance:
+  the idle camera's distance is set to the moving one's.
+shaders.cpp
+  Shaders are told apart by the names in their constant tables, and a few by
+  the hash of their bytecode. HUD at the screen's edges: the HUD's cameras get
+  a near plane of 0.0125 (flat), 0.0135 (small map) or 0.0145 (tips, prompts,
+  markers) instead of 0.01 in Hk_CamToView, which nothing shows, so their
+  draws can be told from the menus' by their projection; a piece whose middle
+  is in the outer part of the 16:9 layout is moved out by the room at that
+  side. Markers over places in the city are left where the game puts them.
+  The burst behind the combo counter is particles, whose places are only in
+  their vertices: it is told by its textures (ComboBurst).
+  Menus drawn after a flat screen get the whole picture as their viewport
+  back, and the kept picture behind PAUSE in a cutscene fills the screen
+  (UiView). The darkening behind boxes is a plane a little larger than 16:9
+  and is made to cover other shapes (WideDim).
+  Lens flares are told by their textures; the sun's is a set of sprites
+  within 10 m of the camera (SunFlare). The Web Rush view (the mask) is told
+  by its shaders and widened or left out (ScreenOverlay).
+window.cpp
+  This game renders a window at the size of its client area. With a render
+  scale, or a borderless window at a lower resolution, its own calls to
+  GetClientRect get the size to render at, and ScreenToClient / ClientToScreen
+  are scaled to match, so the mouse lands where it points.
+d3d.cpp
+  Bars outside 16:9 while a loading screen or the photo camera is up. In a
+  window the game's SetCursorPosition is left out: it hands over a place in
+  the window, DXVK takes it for one on the screen, and the pointer crept up.
+input.cpp
+  Back is held back for 110 ms, as it may be the start of Back + Start, and
+  is then shown for at least 150 ms: the game misses shorter presses.
+saves.cpp, nativemenu.cpp, pausemenu.cpp
+  LOAD GAME, the three Settings tabs and the pause menu's QUIT GAME are made
+  while the game runs, from copies of the game's own rows (the engine can copy
+  an entity). See the notes at the top of each file.
+buttons.cpp
+  Button pictures of other pads are drawn into copies of the game's font
+  textures.
+
+Debugging
+---------
+[Debug] in ASM2Reborn.ini. dbgRemote=1 reads commands from
+ASM2Reborn\cmd.txt and answers in out.txt (remote.cpp): shots, pad input,
+walking to a place, settings, memory, draws, "phys" (physprobe.cpp: the calls
+the game makes to the physics) and "watchnode" (watch.cpp: which code writes
+to an address), "probe 1" (speed.bin: each step's length and, with
+dbgCutsceneProbe=1, the cutscene clock), "rec <name> [fps] [width]" and
+"recstop" (recprobe.cpp: the game's own sound and small pictures on one
+clock), and "chain <file>" (starts the game again and reads that file next).
+dbgLanguage sets the game's language; the numbers are in common.h.
+
+tools/ has the scripts that read the game's packages (pkz_unpack.py,
+menu_data/gchunk.py, strtab.py), make the menu words (make_strings.py) and
+draw the button pictures (buttons/make_button_icons.py).
