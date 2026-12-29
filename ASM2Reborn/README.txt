@@ -1,4 +1,4 @@
-The Amazing Spider-Man 2 Reborn 1.11
+The Amazing Spider-Man 2 Reborn 1.12
 ====================================
 
 Modern PC fixes and options for The Amazing Spider-Man 2 (2014, Beenox).
@@ -78,7 +78,7 @@ The game's own Settings menu
                   VSync, frame rate, field of view, cutscene FOV lock,
                   camera options, lip sync, anti-aliasing, TAA sharpness,
                   TAA + SMAA, motion blur, depth of field, bloom, vignette,
-                  chromatic aberration
+                  chromatic aberration, update notifications
       GRAPHICS    overall look, quality preset, texture filtering, shadow
                   quality, resolution, distance and smoothness, ambient
                   occlusion, light shafts, god rays, particles, draw
@@ -150,7 +150,29 @@ Controller
   - Camera speed per axis, response curve, deadzones, invert X/Y, vibration
     strength, A/B swap
 
+Updates
+  - A few seconds after the start, the mod looks on GitHub for a newer version.
+    If there is one, the main menu asks once in that session, with the version
+    you have and the new one:
+      YES               downloads it, installs it and starts the game again.
+                        Your settings and saves are kept
+      NO                asks again at the next start
+      NEVER SHOW AGAIN  turns the question off. UPDATE NOTIFICATIONS, at the
+                        end of the VIDEO tab, turns it back on from the next
+                        start on (also in F1, About tab)
+  - Nothing is downloaded or installed unless you choose YES
+  - The download is checked before anything is replaced, and if a file cannot
+    be written, the old ones are put back
+  - To look for a new version the mod asks api.github.com for the latest
+    release; it sends only its own name with that. With UPDATE NOTIFICATIONS
+    off it does not go online on its own
+
 Other fixes
+  - The game no longer drops to 800x600 when it thinks the graphics card has
+    too little memory for the chosen settings. It compared a rough guess of its
+    own with a number from an old Windows function, and now leaves the choice
+    to you
+  - Screen modes below 60 Hz (59 Hz, for instance) are no longer left out
   - The mouse pointer no longer creeps to the top of the screen in a window
   - Start-up movies skipped (option)
   - Video memory reported right on modern cards

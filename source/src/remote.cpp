@@ -37,6 +37,18 @@ static void Describe(DWORD a, std::string& out) {
     if (m == GetModuleHandleW(nullptr)) snprintf(b, sizeof(b), " %08lX", a); else snprintf(b, sizeof(b), " %ls+%lX", nm, a - (DWORD)(uintptr_t)m);
     out += b;
 }
+void ModuleNews(const char* when) {
+    static std::vector<std::wstring> known;
+    HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
+    if (h == INVALID_HANDLE_VALUE) return;
+    MODULEENTRY32W me = {}; me.dwSize = sizeof(me); std::string news;
+    for (BOOL ok = Module32FirstW(h, &me); ok; ok = Module32NextW(h, &me)) {
+        if (std::find(known.begin(), known.end(), me.szModule) != known.end()) continue;
+        known.push_back(me.szModule); char b[80]; snprintf(b, sizeof(b), " %ls", me.szModule); news += b;
+    }
+    CloseHandle(h);
+    if (when) Log("DLLs new %s:%s", when, news.empty() ? " none" : news.c_str());
+}
 void DumpStacks(FILE* f, DWORD only, int maxWords) {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     THREADENTRY32 te = {sizeof(te)};

@@ -40,7 +40,8 @@ Features
 - **Controllers:** Xbox, DualShock 4, DualSense, Switch Pro and most other pads, with camera speed per axis, response curve, deadzones, invert, vibration strength and an A/B swap.
 - **Button prompts that match the pad:** PlayStation and Nintendo pictures with those pads, in menus, loading screens and play.
 - **Rearrange the buttons:** the CONTROLLER tab gives any of A, B, X, Y, LB, RB, LT, RT and Back another job. The jobs swap, so every job keeps a button, and the prompts follow.
-- **Fixes:** start-up movies skipped (option), video memory reported correctly for modern cards, a short clean display mode list, no "safe mode" after an unclean exit, the launcher no longer needed.
+- **Updates:** a few seconds after the start the mod looks on this page's Releases for a newer version. If there is one, the main menu asks once: YES downloads it, installs it and starts the game again, with your settings and saves kept; NO asks again at the next start; NEVER SHOW AGAIN turns the question off (Settings, VIDEO, UPDATE NOTIFICATIONS turns it back on). Nothing is downloaded or installed unless you choose YES.
+- **Fixes:** the game no longer drops to 800x600 when it thinks the graphics card has too little memory for the chosen settings, start-up movies skipped (option), video memory reported correctly for modern cards, a short clean display mode list, no "safe mode" after an unclean exit, the launcher no longer needed.
 
 
 Where the options are
@@ -51,7 +52,7 @@ Settings (main menu or pause menu), or F1 / Back + Start for the mod's own menu.
 | Tab | Options |
 | --- | --- |
 | CONTROLLER | The button for each job |
-| VIDEO | Resolution, aspect ratio, render scale, display mode, VSync, frame rate, field of view, cutscene FOV lock, camera options, lip sync, anti-aliasing, TAA sharpness, TAA + SMAA, motion blur, depth of field, bloom, vignette, chromatic aberration |
+| VIDEO | Resolution, aspect ratio, render scale, display mode, VSync, frame rate, field of view, cutscene FOV lock, camera options, lip sync, anti-aliasing, TAA sharpness, TAA + SMAA, motion blur, depth of field, bloom, vignette, chromatic aberration, update notifications |
 | GRAPHICS | Overall look, quality preset, texture filtering, shadow quality, shadow resolution, shadow distance, smooth shadows, ambient occlusion, light shafts, god rays, particles, draw distance, level of detail, city life density, heat haze, halo glow, lens flare, fog, color grading, film grain, camera shake, Web Rush overlay, HUD at screen edges |
 | F1 menu | All of the above, plus post-processing, controller settings and fixes |
 

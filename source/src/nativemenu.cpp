@@ -122,6 +122,8 @@ static const Item kVideo[] = {
         [](int v) { g_cfg.vignetteOn = v; if (v && g_cfg.vignette <= 0.001f) g_cfg.vignette = 0.35f; return false; }},
     {"ASMR_CHROMA", OnOff, [] { return (int)(g_cfg.chromaOn && g_cfg.chroma > 0.001f); },
         [](int v) { g_cfg.chromaOn = v; if (v && g_cfg.chroma <= 0.001f) g_cfg.chroma = 0.25f; return false; }},
+    // the question about a new version on the main menu (update.cpp); its NEVER SHOW AGAIN turns this off
+    {"ASMR_UPDATES", OnOff, [] { return g_cfg.updateCheck; }, [](int v) { UpdateCheckSet(v != 0); return v && !UpdateCanLook(); }},
 };
 // The whole look at once: as the game draws it by itself, or with the mod's improvements (SettingsLook).
 static const Item kGraphics[] = {

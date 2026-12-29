@@ -211,6 +211,7 @@ static RowDef s_rows[6];
 static int s_page = kMain, s_sel = 0;
 static bool s_hasSave = false;
 static wchar_t s_dateText[3][64];
+static float s_open = -1.f;                  // seconds the main menu has been up, in the menu's own time (its rows run below the start screen already); -1: not yet
 static int s_confirm = 0;                   // the YES / NO box is up for copy (value - 1)
 static const uint32_t kBoxId = 0x41534d32;
 static const float kDim = 0.4f;
@@ -279,6 +280,7 @@ static void AskCopy(uint8_t* m, int k) {
 static void (__fastcall* o_BoxWords)(uint8_t* b, void*, int arg);
 static void __fastcall Hk_BoxWords(uint8_t* b, void* edx, int arg) {
     o_BoxWords(b, edx, arg);
+    if (UpdateBoxWords(b)) return;
     uint32_t i = M<uint32_t>(b, 0x19c), n = M<uint32_t>(b, 0x20);
     uint8_t* list = M<uint8_t*>(b, 0x24);
     if (!s_confirm || !list || i >= n || *(uint32_t*)(list + i * 0x34 + 4) != kBoxId) return;
@@ -326,7 +328,7 @@ static Plain_t o_Setup, o_Open;
 
 static void __fastcall Hk_Setup(uint8_t* m) {
     o_Setup(m);
-    s_menu = nullptr; s_page = kMain; s_confirm = 0;
+    s_menu = nullptr; s_page = kMain; s_confirm = 0; s_open = -1.f;
     for (int i = 0; i < 5; ++i) s_ent[i] = M<int>(m, 0x3c + 8 * i);
     int bone = Bone(s_ent[4], 0xecd70fdb);
     s_ent[5] = bone != -1 && bone != 0xff ? Clone(s_ent[4]) : -1;
@@ -346,6 +348,7 @@ static void __fastcall Hk_Open(uint8_t* m) {
     s_hasSave = M<uint8_t>(m, 0x164) != 0;
     Show(s_ent[5], true);
     ApplyPage(m, kMain, s_hasSave ? 0 : 2);
+    s_open = 0.f;
 }
 static bool BoxUp() { return ((int(__fastcall*)(int))GL(0x104d8120))(0xb) != 0; }
 static void __fastcall Hk_List(uint8_t* m, void* edx, float dt) {
@@ -355,6 +358,10 @@ static void __fastcall Hk_List(uint8_t* m, void* edx, float dt) {
     M<uint8_t>(m, 0x166) = 0;
     o_List(m, edx, dt);
     M<uint8_t>(m, 0x166) = active;
+    // the question about a new version (updatebox.cpp), when the main menu is up and nothing else is. Its rows have to have come up
+    // fully: a box stops their animations half-way, and they stayed lit behind the question. A slow frame counts as a short one.
+    if (s_open >= 0.f && active) s_open += std::min(dt, 0.034f);
+    if (UpdateBoxFrame(active && s_open > 2.5f && s_page == kMain && M<float>(m, 0xa8) <= 0.f && !s_confirm && !g_menuOpen, BoxUp())) return;
     if (!active || M<float>(m, 0xa8) > 0.f || BoxUp() || s_confirm) return;
     if (Pressed(kAccept, 4)) { Accept(m); return; }
     if (s_page == kLoad && Pressed(kBack, 4)) { MenuSound(m, 0x10); ApplyPage(m, kMain, 1); M<float>(m, 0xa8) = kCool; return; }
@@ -367,7 +374,7 @@ static void __fastcall Hk_Mouse(uint8_t* m, void* edx, int* d) {
     const uint8_t* p = m[0xe] == 1 ? m + 0x10 : *(uint8_t**)(m + 0x10) + m[0xf] * 12;
     if (p[1] != 2) { o_Mouse(m, edx, d); return; }               // the choice of difficulty
     const float* mv = (const float*)d;
-    if (M<float>(m, 0xa8) > 0.f || !M<uint8_t>(m, 0x166) || s_confirm || BoxUp() || !(mv[3] > 1e-6f || mv[4] > 1e-6f)) return;
+    if (M<float>(m, 0xa8) > 0.f || !M<uint8_t>(m, 0x166) || s_confirm || UpdateBoxBusy() || BoxUp() || !(mv[3] > 1e-6f || mv[4] > 1e-6f)) return;
     for (int i = 0; i < 6; ++i) {
         if (d[1] != s_ent[i] || d[1] == -1 || !s_rows[i].pick || !s_rows[i].shown) continue;
         if (i != s_sel) { Lit(m, s_sel, false); s_sel = i; Lit(m, i, true); MenuSound(m, 0x18); }
@@ -376,6 +383,7 @@ static void __fastcall Hk_Mouse(uint8_t* m, void* edx, int* d) {
     }
 }
 static int __fastcall Hk_Event(uint8_t* m, void* edx, uint32_t ev, void* data) {
+    if (m == s_menu && ev == 0x5a923663 && data && UpdateBoxAnswer(((int*)data)[0], ((int*)data)[1])) { M<float>(m, 0xa8) = kCool; return 1; }
     if (m == s_menu && ev == 0x5a923663 && s_confirm && data) {      // the box's answer: {0 YES, the asker's number}
         int k = s_confirm - 1;
         s_confirm = 0;

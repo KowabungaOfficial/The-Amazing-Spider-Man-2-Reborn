@@ -16,7 +16,7 @@
 #include <vector>
 
 #define ASMR_NAME    "Amazing Spider-Man 2 Reborn"
-#define ASMR_VERSION "1.11"
+#define ASMR_VERSION "1.12"
 
 // ---------------------------------------------------------------- logging
 void Log(const char* fmt, ...);
@@ -143,8 +143,10 @@ struct Settings {
     int   lipSyncMs = 10;      // with smoothCutscenes: the picture this many ms behind the soundtrack's position (the sound that much ahead)
     int   aspectFix    = 1;    // give the game the picture's real shape (ultrawide and other shapes)
     int   firstRunDone = 0;
+    int   updateCheck  = 1;    // look for a newer release on GitHub at start and ask on the main menu (NEVER SHOW AGAIN: 0)
     // debugging switches ([Debug] in the ini)
-    int   dbgNoInput = 0, dbgNoWindow = 0, dbgNoMisc = 0, dbgNoPatches = 0, dbgNoDiag = 0, dbgPassthrough = 0, dbgNoXinput = 0, dbgXinputDelay = 0, dbgNoFovWatch = 0, dbgNoVeh = 0, dbgNoDiagHooks = 0, dbgFovAll = 0, dbgFovMode = 0, dbgFovWatch = 0, dbgSpeedProbe = 0, dbgGfxProbe = 0, dbgCutsceneProbe = 0, dbgTaaKeys = 0, dbgVirtualPad = 0, dbgStallDump = 0, dbgShaderDump = 0, dbgLoadProbe = 0, dbgFxKeys = 0, dbgSaveProbe = 0, dbgPadTest = 0, dbgPerf = 0, dbgRemote = 0;
+    int   dbgNoInput = 0, dbgNoWindow = 0, dbgNoMisc = 0, dbgNoPatches = 0, dbgNoDiag = 0, dbgPassthrough = 0, dbgNoXinput = 0, dbgXinputDelay = 0, dbgNoFovWatch = 0, dbgNoVeh = 0, dbgNoDiagHooks = 0, dbgFovAll = 0, dbgFovMode = 0, dbgFovWatch = 0, dbgSpeedProbe = 0, dbgGfxProbe = 0, dbgCutsceneProbe = 0, dbgTaaKeys = 0, dbgVirtualPad = 0, dbgStallDump = 0, dbgShaderDump = 0, dbgLoadProbe = 0, dbgFxKeys = 0, dbgSaveProbe = 0, dbgPadTest = 0, dbgPerf = 0, dbgRemote = 0, dbgVidMem = 0, dbgUpdateAs = 0, dbgUpdateBreak = 0;
+    float dbgBoxDown = 0.f;
     int   dbgLanguage = 0;         // the game's language (HKCU\Software\Activision\The Amazing Spider-Man 2 (TM)\Install, Language, as the launcher
                                    // sets it): 1 Dutch, 2 English (UK), 3 English (US), 4 French (Canada), 5 French, 6 German, 7 Italian,
                                    // 8 Polish, 9 Portuguese (Brazil), 10 Russian, 11 Spanish (Spain), 12 Spanish (US), 13 Swedish (1, 8 and 13
@@ -263,6 +265,7 @@ extern volatile bool g_modDraw;        // the mod draws its own pass in the game
 // ---------------------------------------------------------------- d3d
 IDirect3D9* WINAPI RealCreate9(UINT sdk);
 void HookD3D9(IDirect3D9* d3d);
+void VideoMemoryInstall();
 void RendererInit(IDirect3DDevice9* dev, HWND hwnd);
 void RendererFrame(IDirect3DDevice9* dev);
 void RendererLost();
@@ -299,6 +302,27 @@ void MiscInstall();
 void DiagInstall();
 bool LaaApplied();
 void RestartGame();
+
+// ---------------------------------------------------------------- updates (update.cpp, updatebox.cpp)
+enum UpdateStatus { UPD_IDLE, UPD_ASKING, UPD_NOTHING, UPD_FOUND, UPD_LOADING, UPD_READY, UPD_FAILED };
+enum UpdateError { UPE_NONE, UPE_NET, UPE_BAD, UPE_WRITE, UPE_CANCEL };
+void UpdateStart();                  // a few seconds later: ask GitHub for the latest release (when updateCheck is on)
+void UpdateLookNow();
+bool UpdateCanLook();                 // false when the check was off as the game started: turned on, it looks from the next start on
+void ModuleNews(const char* when);    // debug: which DLLs were loaded since the last call (null: only remember)
+void UpdateCheckSet(bool on);        // the setting; turned on, it looks at once if it hasn't found anything yet
+UpdateStatus UpdateState();
+UpdateError  UpdateFailure();
+int         UpdatePercent();
+const char* UpdateNewVersion();
+const char* UpdateThisVersion();
+void UpdateGet();                    // the player said yes: download, check, put in place
+bool UpdateCancel();
+void UpdateBoxInstall(HMODULE gameLogic);
+bool UpdateBoxFrame(bool idle, bool boxUp);
+bool UpdateBoxAnswer(int answer, int id);    // the main menu got a box's answer; true when it was the updater's
+bool UpdateBoxWords(uint8_t* box);
+bool UpdateBoxBusy();
 
 // ---------------------------------------------------------------- menu
 void MenuInit(IDirect3DDevice9* dev, HWND hwnd);

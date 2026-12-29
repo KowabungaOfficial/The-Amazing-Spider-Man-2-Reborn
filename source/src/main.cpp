@@ -2,6 +2,7 @@
 #include "common.h"
 #include <stdio.h>
 #include <stdarg.h>
+#include <tlhelp32.h>
 
 std::wstring g_gameDir, g_modDir;
 bool g_isGame = false;
@@ -107,10 +108,11 @@ static void InstallAll() {
         GetModuleHandleW(L"dinput8.dll") ? "loaded" : "not loaded");
     RemoteInstall();
     if (!g_cfg.dbgNoDiag) DiagInstall();
-    if (!g_cfg.dbgNoPatches) { PatchesInstall(); ShadowsInstall(); }
+    if (!g_cfg.dbgNoPatches) { PatchesInstall(); ShadowsInstall(); VideoMemoryInstall(); }
     if (!g_cfg.dbgNoInput)   InputInstall();
     if (!g_cfg.dbgNoWindow)  WindowInstall();
     if (!g_cfg.dbgNoMisc)    MiscInstall();
+    UpdateStart();
 }
 
 // ------------------------------------------------------------------ exports
@@ -234,14 +236,55 @@ static void DescribeAddr(DWORD a, char* out, size_t n) {
     const wchar_t* nm = wcsrchr(path, L'\\'); nm = nm ? nm + 1 : path;
     snprintf(out, n, "%ls+%lX", nm, a - (DWORD)(uintptr_t)m);
 }
+// Every thread's code addresses, without a call that needs the heap or the loader (either may be what they wait for).
+struct Mod { DWORD base, size; char name[28]; };
+static Mod s_mods[400]; static int s_modCount;
+static void ReadModules() {
+    HANDLE h = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, GetCurrentProcessId());
+    if (h == INVALID_HANDLE_VALUE) return;
+    MODULEENTRY32W me = {}; me.dwSize = sizeof(me); int n = 0;
+    for (BOOL ok = Module32FirstW(h, &me); ok && n < 400; ok = Module32NextW(h, &me), ++n) {
+        s_mods[n].base = (DWORD)(uintptr_t)me.modBaseAddr; s_mods[n].size = me.modBaseSize;
+        for (int i = 0; i < 27; ++i) { s_mods[n].name[i] = (char)me.szModule[i]; if (!me.szModule[i]) break; }
+    }
+    s_modCount = n; CloseHandle(h);
+}
+static void AllStacks() {
+    typedef LONG (NTAPI* Next_t)(HANDLE, HANDLE, ACCESS_MASK, ULONG, ULONG, HANDLE*);
+    static Next_t next = (Next_t)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtGetNextThread");
+    static DWORD st[1024]; static char line[2048];
+    HANDLE t = nullptr, n = nullptr;
+    while (next(GetCurrentProcess(), t, THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, 0, 0, &n) == 0) {
+        if (t) CloseHandle(t);
+        t = n;
+        DWORD id = GetThreadId(t); if (id == GetCurrentThreadId()) continue;
+        CONTEXT c = {}; c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER; SIZE_T got = 0;
+        DWORD was = SuspendThread(t); if (was == (DWORD)-1) continue;
+        if (GetThreadContext(t, &c)) for (SIZE_T want = sizeof(st); want >= 256 && !got; want /= 2)
+            if (!ReadProcessMemory(GetCurrentProcess(), (void*)(uintptr_t)c.Esp, st, want, &got)) got = 0;
+        ResumeThread(t);
+        int o = snprintf(line, sizeof(line), "Thread %lu (suspended %lu times):", id, was), shown = 0;
+        for (int i = -1; i < (int)(got / 4) && shown < 45 && o < 1900; ++i) {
+            DWORD a = i < 0 ? c.Eip : st[i];
+            MEMORY_BASIC_INFORMATION m;
+            if (!VirtualQuery((void*)(uintptr_t)a, &m, sizeof(m)) || !(m.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE))) continue;
+            int k = 0; while (k < s_modCount && !(a >= s_mods[k].base && a < s_mods[k].base + s_mods[k].size)) ++k;
+            o += k < s_modCount ? snprintf(line + o, 60, " %s+%lX", s_mods[k].name, a - s_mods[k].base) : snprintf(line + o, 60, " [%p]+%lX", m.AllocationBase, a - (DWORD)(uintptr_t)m.AllocationBase);
+            ++shown;
+        }
+        Log("%s", line);
+    }
+    if (t) CloseHandle(t);
+}
 static DWORD WINAPI StallWatch(LPVOID) {
-    LONG last = -1; int still = 0; bool reported = false;
+    LONG last = -1; int still = 0; bool reported = false; int n = 0;
     for (;;) {
         Sleep(1000);
         LONG p = g_gamePolls;
-        if (!g_gameThread || p != last) { last = p; still = 0; reported = false; continue; }
+        if (!g_gameThread || p != last) { if (++n % 5 == 0) ReadModules(); last = p; still = 0; reported = false; continue; }
         if (++still < 6 || reported) continue;
         reported = true;
+        AllStacks();
         HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, g_gameThread);
         if (!t) continue;
         CONTEXT c = {}; c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
@@ -259,6 +302,7 @@ static DWORD WINAPI StallWatch(LPVOID) {
             if (d[0]) { calls += " "; calls += d; }
         }
         Log("Stall: code addresses on its stack:%s", calls.c_str());
+        if (g_cfg.dbgStallDump == 2) TerminateProcess(GetCurrentProcess(), 1);
     }
 }
 

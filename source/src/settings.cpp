@@ -34,8 +34,8 @@ static const Field kFields[] = {
     FI("Controller", mapA), FI("Controller", mapB), FI("Controller", mapX), FI("Controller", mapY), FI("Controller", mapLB),
     FI("Controller", mapRB), FI("Controller", mapLT), FI("Controller", mapRT), FI("Controller", mapBack),
     FI("Fixes", skipIntros), FI("Fixes", skipLauncher), FI("Fixes", nativeRows), FI("Fixes", modeFilter), FI("Fixes", cpuThreads), FI("Fixes", dxvkHud),
-    FI("Fixes", dxvkAniso), FI("Fixes", gpuNvidia), FF("Fixes", lodBias), FI("Fixes", frameLatency), FI("Fixes", firstRunDone),
-    FI("Debug", dbgNoInput), FI("Debug", dbgNoWindow), FI("Debug", dbgNoMisc), FI("Debug", dbgNoPatches), FI("Debug", dbgNoDiag), FI("Debug", dbgPassthrough), FI("Debug", dbgNoXinput), FI("Debug", dbgXinputDelay), FI("Debug", dbgNoFovWatch), FI("Debug", dbgNoVeh), FI("Debug", dbgNoDiagHooks), FI("Debug", dbgFovAll), FI("Debug", dbgFovMode), FI("Debug", dbgFovWatch), FI("Debug", dbgSpeedProbe), FI("Debug", dbgGfxProbe), FI("Debug", dbgCutsceneProbe), FI("Debug", dbgTaaKeys), FI("Debug", dbgVirtualPad), FI("Debug", dbgStallDump), FI("Debug", dbgShaderDump), FI("Debug", dbgLoadProbe), FI("Debug", dbgFxKeys), FI("Debug", dbgSaveProbe), FI("Debug", dbgPadTest), FI("Debug", dbgPerf), FI("Debug", dbgRemote), FI("Debug", dbgPadStyle), FI("Debug", dbgLanguage),
+    FI("Fixes", dxvkAniso), FI("Fixes", gpuNvidia), FF("Fixes", lodBias), FI("Fixes", frameLatency), FI("Fixes", firstRunDone), FI("Updates", updateCheck),
+    FI("Debug", dbgVidMem), FI("Debug", dbgUpdateAs), FI("Debug", dbgUpdateBreak), FF("Debug", dbgBoxDown), FI("Debug", dbgNoInput), FI("Debug", dbgNoWindow), FI("Debug", dbgNoMisc), FI("Debug", dbgNoPatches), FI("Debug", dbgNoDiag), FI("Debug", dbgPassthrough), FI("Debug", dbgNoXinput), FI("Debug", dbgXinputDelay), FI("Debug", dbgNoFovWatch), FI("Debug", dbgNoVeh), FI("Debug", dbgNoDiagHooks), FI("Debug", dbgFovAll), FI("Debug", dbgFovMode), FI("Debug", dbgFovWatch), FI("Debug", dbgSpeedProbe), FI("Debug", dbgGfxProbe), FI("Debug", dbgCutsceneProbe), FI("Debug", dbgTaaKeys), FI("Debug", dbgVirtualPad), FI("Debug", dbgStallDump), FI("Debug", dbgShaderDump), FI("Debug", dbgLoadProbe), FI("Debug", dbgFxKeys), FI("Debug", dbgSaveProbe), FI("Debug", dbgPadTest), FI("Debug", dbgPerf), FI("Debug", dbgRemote), FI("Debug", dbgPadStyle), FI("Debug", dbgLanguage),
 };
 
 // Debug remote (remote.cpp): one setting by its name in the ini.
@@ -307,6 +307,8 @@ void RegistryApply() {
     SetDw(g, L"ShadowsPreset", p);
     SetDw(g, L"CityLifeDensity", s.cityLife);
     SetDw(g, L"AlreadyRun", 1);
+    int safe = 0;
+    if (sg && GetDw(sg, L"SafeMode", safe) && safe) { SetDw(sg, L"SafeMode", 0); Log("The game's safe mode (800x600) was switched on: off again"); }
     SetDw(sg, L"CleanQuit", 1);   // no "safe mode" fallback after a crash or a restart from the menu
     if (d) RegCloseKey(d);
     if (g) RegCloseKey(g);

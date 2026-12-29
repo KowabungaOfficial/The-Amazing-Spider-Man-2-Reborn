@@ -557,6 +557,33 @@ static void TabFixes() {
 static void TabAbout() {
     ImGui::Text("%s %s", ASMR_NAME, ASMR_VERSION);
     ImGui::TextWrapped("Modern PC fixes and options for The Amazing Spider-Man 2 (2014).");
+    ImGui::SeparatorText("Updates");
+    {
+        bool on = g_cfg.updateCheck != 0;
+        if (ImGui::Checkbox("Tell me about new versions", &on)) { UpdateCheckSet(on); Changed(); }
+        Tip("A few seconds after the game starts the mod asks GitHub for its latest release. If it is newer than yours, the main menu asks "
+            "whether to download and install it. Nothing is downloaded or installed unless you choose it.");
+        UpdateStatus st = UpdateState();
+        static bool mine = false;
+        if (st == UPD_FOUND || st == UPD_FAILED) {
+            if (st == UPD_FAILED) ImGui::TextWrapped("%s Nothing was changed.", UpdateFailure() == UPE_NET ? "The download failed." : UpdateFailure() == UPE_BAD ? "The downloaded file is damaged or not the one that was published." :
+                                                     UpdateFailure() == UPE_WRITE ? "The files could not be written into the game's folder." : "The download was cancelled.");
+            char b[80]; snprintf(b, sizeof(b), "Download and install %s", UpdateNewVersion());
+            if (ImGui::Button(b)) { mine = true; UpdateGet(); }
+            ImGui::SameLine(); ImGui::TextDisabled("(you have %s)", UpdateThisVersion());
+        } else if (st == UPD_LOADING) {
+            ImGui::Text("Downloading %s: %d%%", UpdateNewVersion(), UpdatePercent());
+            ImGui::SameLine();
+            if (mine && ImGui::Button("Cancel")) UpdateCancel();
+        } else if (st == UPD_READY) {
+            ImGui::TextWrapped("Version %s is installed. It runs from the next start.", UpdateNewVersion());
+            if (ImGui::Button("Restart the game")) { SettingsSave(); RestartGame(); }
+            Tip("Progress since your last save is lost.");
+        } else if (st == UPD_ASKING) ImGui::TextDisabled("Looking for a new version...");
+        else if (st == UPD_NOTHING && *UpdateNewVersion()) ImGui::TextDisabled("You have the latest version.");
+        else if (!UpdateCanLook()) { if (on) ImGui::TextDisabled("It looks for a new version from the next start on."); }
+        else if (ImGui::Button("Look for a new version")) UpdateLookNow();
+    }
     ImGui::SeparatorText("Controls");
     ImGui::BulletText("F1 or Back + Start: open / close this menu");
     ImGui::BulletText("Controller: D-pad or left stick to move, A to change, B to go back, LB / RB to switch tabs");

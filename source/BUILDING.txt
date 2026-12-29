@@ -136,6 +136,13 @@ window.cpp
   GetClientRect get the size to render at, and ScreenToClient / ClientToScreen
   are scaled to match, so the mouse lands where it points.
 d3d.cpp
+  800x600: 0x5C8530 (limit in ecx, three values on the stack) asks DirectDraw
+  for the free video memory (0x5C83B0) and takes 32 MB off. Where the game's
+  guess of what the settings need (0x5C8280) is above that (0x6B2622), it
+  writes 800x600 into its settings (0x6B0FD0) and also shortens its list of
+  modes (0x6B18C0). Hk_MemoryLimit answers that there is no limit. Modes below
+  60 Hz are left out at 0x6B1A20, so 59 Hz is given to the game as 60. The
+  third way to 800x600 is SafeMode in the registry, cleared at every start.
   Bars outside 16:9 while a loading screen or the photo camera is up. In a
   window the game's SetCursorPosition is left out: it hands over a place in
   the window, DXVK takes it for one on the screen, and the pointer crept up.
@@ -152,6 +159,26 @@ saves.cpp, nativemenu.cpp, pausemenu.cpp
   game). Lists with an order stop at their ends, the others (Item::round) and
   those of two choices go round. The menus' arrow keys: input.dat takes
   them out of Gamelogic.dll's key table (0x106F7840); MenuKeys puts them back.
+update.cpp, updatebox.cpp
+  The update check, 4 s after the start: api.github.com's "latest release" of
+  this repository, through winhttp.dll. The version is the release's tag. The
+  file is the first .zip of the release without "source" in its name; it must
+  have d3d9.dll and ASM2Reborn/ at its top. Its size and, where GitHub gives
+  one, its SHA-256 are checked, and every file's CRC. Each file is written as
+  .new, the old one is renamed to .old, and the .old ones are deleted at the
+  next start; if one fails, all go back. The .ini, the log, dxvk.conf and
+  saves are never written.
+  The Windows DLLs a request needs (kNetDlls) are loaded at the start and
+  never later. Some copies of the game have a steam_api.dll that hooks the
+  file functions with a lock of its own; a DLL loading on one thread while
+  another one opened a file stopped the game for good. With dbgRemote=1 the
+  log names every DLL that still comes in with a request. So a check turned
+  on in the menu starts with the next start of the game.
+  The question is the game's own box (Gamelogic.dll 0x104A7240: title, text,
+  two buttons). The third button is a copy of the box's single one, one row
+  lower; in every other box it is hidden and out of the picture (the box
+  shows all its parts once more while it opens). The question waits until the
+  menu has been up for 2.5 s: a box stops the rows' animations half-way.
 buttons.cpp
   Button pictures of other pads are drawn into copies of the game's font
   textures.
@@ -172,6 +199,19 @@ with), "gprof" (time on the graphics card), "freeze 1" (the game stands still
 for comparisons), "crop" (a part at full size), "looks 0/1", "shake",
 "camvar", "world", "sdlpad 1/2" (a DualSense or Switch Pro made in software).
 dbgLanguage sets the game's language; the numbers are in common.h.
+dbgVidMem=<MB> gives the game's memory check that much memory (128 brings the
+800x600 back), -1 leaves the check to the game. dbgUpdateAs=<n> takes this mod
+for version n/100, so 110 gets asked about 1.11. dbgUpdateBreak: 1 damages the
+download, 2 leaves a file out, 3 and 4 fail while writing (4 after five files,
+which are put back), 5 downloads slowly. dbgStallDump=1 writes every thread's
+stack to the log when the game stands still for 6 s, 2 also ends the game.
+
+Publishing
+----------
+The mod finds a release when it is not a draft or a pre-release, is marked as
+the latest, has a tag like v1.12, and has a .zip without "source" in its name
+with d3d9.dll and ASM2Reborn at its top. ASMR_VERSION in common.h has to be
+the same number.
 
 tools/ has the scripts that read the game's packages (pkz_unpack.py,
 menu_data/gchunk.py, strtab.py), make the menu words (make_strings.py) and

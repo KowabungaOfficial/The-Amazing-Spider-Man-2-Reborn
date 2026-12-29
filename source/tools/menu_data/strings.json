@@ -1184,5 +1184,149 @@
   "ru": "TAA + SMAA",
   "es": "TAA + SMAA",
   "pt": "TAA + SMAA"
+ },
+ "ASMR_UPDATES": {
+  "en": "UPDATE NOTIFICATIONS",
+  "fr": "AVIS DE MISE À JOUR",
+  "de": "UPDATE-HINWEISE",
+  "it": "AVVISI AGGIORNAMENTI",
+  "ru": "НОВЫЕ ВЕРСИИ",
+  "es": "AVISOS DE VERSIONES",
+  "pt": "AVISOS DE VERSÕES"
+ },
+ "ASMR_UPD_TITLE": {
+  "en": "UPDATE AVAILABLE",
+  "fr": "MISE À JOUR DISPONIBLE",
+  "de": "UPDATE VERFÜGBAR",
+  "it": "AGGIORNAMENTO DISPONIBILE",
+  "ru": "ДОСТУПНО ОБНОВЛЕНИЕ",
+  "es": "ACTUALIZACIÓN DISPONIBLE",
+  "pt": "ATUALIZAÇÃO DISPONÍVEL"
+ },
+ "ASMR_UPD_ASK": {
+  "en": "Would you like to download and install the latest update?",
+  "fr": "Voulez-vous télécharger et installer la dernière mise à jour ?",
+  "de": "Möchtest du das neueste Update herunterladen und installieren?",
+  "it": "Vuoi scaricare e installare l'ultimo aggiornamento?",
+  "ru": "Загрузить и установить последнее обновление?",
+  "es": "¿Quieres descargar e instalar la última actualización?",
+  "pt": "Deseja baixar e instalar a atualização mais recente?"
+ },
+ "ASMR_UPD_NEVER": {
+  "en": "NEVER SHOW AGAIN",
+  "fr": "NE PLUS AFFICHER",
+  "de": "NIE MEHR ZEIGEN",
+  "it": "NON MOSTRARE PIÙ",
+  "ru": "НЕ НАПОМИНАТЬ",
+  "es": "NO MOSTRAR MÁS",
+  "pt": "NÃO MOSTRAR MAIS"
+ },
+ "ASMR_UPD_LOADTITLE": {
+  "en": "UPDATE",
+  "fr": "MISE À JOUR",
+  "de": "UPDATE",
+  "it": "AGGIORNAMENTO",
+  "ru": "ОБНОВЛЕНИЕ",
+  "es": "ACTUALIZACIÓN",
+  "pt": "ATUALIZAÇÃO"
+ },
+ "ASMR_UPD_LOADING": {
+  "en": "Downloading version %ls: %d%%",
+  "fr": "Téléchargement de la version %ls : %d %%",
+  "de": "Version %ls wird heruntergeladen: %d %%",
+  "it": "Download della versione %ls: %d%%",
+  "ru": "Загрузка версии %ls: %d%%",
+  "es": "Descargando la versión %ls: %d %%",
+  "pt": "Baixando a versão %ls: %d%%"
+ },
+ "ASMR_UPD_INSTALLING": {
+  "en": "Installing version %ls...",
+  "fr": "Installation de la version %ls...",
+  "de": "Version %ls wird installiert...",
+  "it": "Installazione della versione %ls...",
+  "ru": "Установка версии %ls...",
+  "es": "Instalando la versión %ls...",
+  "pt": "Instalando a versão %ls..."
+ },
+ "ASMR_UPD_RESTART": {
+  "en": "Version %ls is installed. The game restarts now.",
+  "fr": "La version %ls est installée. Le jeu redémarre.",
+  "de": "Version %ls ist installiert. Das Spiel startet jetzt neu.",
+  "it": "La versione %ls è installata. Il gioco si riavvia ora.",
+  "ru": "Версия %ls установлена. Игра перезапускается.",
+  "es": "La versión %ls está instalada. El juego se reinicia ahora.",
+  "pt": "A versão %ls foi instalada. O jogo será reiniciado agora."
+ },
+ "ASMR_UPD_CANCEL": {
+  "en": "CANCEL",
+  "fr": "ANNULER",
+  "de": "ABBRECHEN",
+  "it": "ANNULLA",
+  "ru": "ОТМЕНА",
+  "es": "CANCELAR",
+  "pt": "CANCELAR"
+ },
+ "ASMR_UPD_FAIL": {
+  "en": "UPDATE NOT INSTALLED",
+  "fr": "MISE À JOUR NON INSTALLÉE",
+  "de": "UPDATE NICHT INSTALLIERT",
+  "it": "AGGIORNAMENTO NON INSTALLATO",
+  "ru": "ОБНОВЛЕНИЕ НЕ УСТАНОВЛЕНО",
+  "es": "ACTUALIZACIÓN NO INSTALADA",
+  "pt": "ATUALIZAÇÃO NÃO INSTALADA"
+ },
+ "ASMR_UPD_NET": {
+  "en": "The download failed. Check your internet connection.",
+  "fr": "Le téléchargement a échoué. Vérifiez votre connexion Internet.",
+  "de": "Der Download ist fehlgeschlagen. Prüfe deine Internetverbindung.",
+  "it": "Il download non è riuscito. Controlla la connessione a Internet.",
+  "ru": "Не удалось загрузить файл. Проверьте подключение к интернету.",
+  "es": "La descarga ha fallado. Comprueba tu conexión a internet.",
+  "pt": "O download falhou. Verifique sua conexão com a internet."
+ },
+ "ASMR_UPD_BAD": {
+  "en": "The downloaded file is damaged or not the one that was published.",
+  "fr": "Le fichier téléchargé est endommagé ou n'est pas celui qui a été publié.",
+  "de": "Die heruntergeladene Datei ist beschädigt oder nicht die veröffentlichte.",
+  "it": "Il file scaricato è danneggiato o non è quello pubblicato.",
+  "ru": "Загруженный файл повреждён или отличается от опубликованного.",
+  "es": "El archivo descargado está dañado o no es el publicado.",
+  "pt": "O arquivo baixado está danificado ou não é o que foi publicado."
+ },
+ "ASMR_UPD_WRITE": {
+  "en": "The files could not be written into the game's folder.",
+  "fr": "Les fichiers n'ont pas pu être écrits dans le dossier du jeu.",
+  "de": "Die Dateien konnten nicht in den Spielordner geschrieben werden.",
+  "it": "Impossibile scrivere i file nella cartella del gioco.",
+  "ru": "Не удалось записать файлы в папку игры.",
+  "es": "No se han podido escribir los archivos en la carpeta del juego.",
+  "pt": "Não foi possível gravar os arquivos na pasta do jogo."
+ },
+ "ASMR_UPD_CANCELLED": {
+  "en": "The download was cancelled.",
+  "fr": "Le téléchargement a été annulé.",
+  "de": "Der Download wurde abgebrochen.",
+  "it": "Il download è stato annullato.",
+  "ru": "Загрузка отменена.",
+  "es": "La descarga se ha cancelado.",
+  "pt": "O download foi cancelado."
+ },
+ "ASMR_UPD_NOTHING": {
+  "en": "Nothing was changed.",
+  "fr": "Rien n'a été modifié.",
+  "de": "Es wurde nichts geändert.",
+  "it": "Non è stato modificato nulla.",
+  "ru": "Ничего не изменено.",
+  "es": "No se ha cambiado nada.",
+  "pt": "Nada foi alterado."
+ },
+ "ASMR_UPD_OK": {
+  "en": "OK",
+  "fr": "OK",
+  "de": "OK",
+  "it": "OK",
+  "ru": "OK",
+  "es": "OK",
+  "pt": "OK"
  }
 }

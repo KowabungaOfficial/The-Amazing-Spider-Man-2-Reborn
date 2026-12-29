@@ -62,12 +62,32 @@ static std::vector<D3DDISPLAYMODE>& FilteredModes(IDirect3D9* d3d, UINT adapter,
         std::sort(keep.begin(), keep.end());
         keep.erase(std::unique(keep.begin(), keep.end()), keep.end());
         for (UINT hz : keep) {
-            D3DDISPLAYMODE m = {r.first.first, r.first.second, hz, fmt};
+            // the engine leaves out every mode below 60 Hz (0x6B1AE5), so on a screen that lists its resolution at 59 or 50 Hz it took another
+            // one: such a mode is told as 60 Hz. The rate the screen runs at comes from FixParams.
+            D3DDISPLAYMODE m = {r.first.first, r.first.second, hz < 60 ? 60 : hz, fmt};
             out.push_back(m);
         }
     }
     Log("Display modes for format %d: %u reported, %u given to the game", fmt, (unsigned)all.size(), (unsigned)out.size());
     return s_modes[key] = out;
+}
+
+// ------------------------------------------------------------------ the video memory check
+// The engine asks DirectDraw how much memory the graphics card has of its own (0x5C83B0: GetAvailableVidMem) and compares it, less 32 MB,
+// with an estimate of what the resolution and the shadow quality need (0x5C8280). If that is more, it runs at 800x600 and writes that
+// into its settings (0x6B2618), and leaves the bigger display modes out of its list (0x6B18C0). Graphics built into the processor have
+// little memory of their own, often 128 MB, and use the PC's for the rest, so there the game stayed at 800x600 as soon as a setting was
+// raised. The estimate for 4K with a 200% render scale and the biggest shadow map is over 1 GB. What the card is up to is the player's
+// choice: the limit (0xCD7FD0, only read by these checks) is the highest number there is.
+typedef void (__fastcall* MemoryLimit_t)(uint32_t* limit, void* edx, void* d3d, int, int);      // it takes three values off the stack (ret 0xC)
+static MemoryLimit_t o_MemoryLimit;
+static void __fastcall Hk_MemoryLimit(uint32_t* limit, void* edx, void* d3d, int a, int b) {
+    if (g_cfg.dbgVidMem == -1) o_MemoryLimit(limit, edx, d3d, a, b);
+    else *limit = g_cfg.dbgVidMem > 32 ? (uint32_t)(g_cfg.dbgVidMem - 32) << 20 : 0xFFFFFFFFu;
+    Log("Video memory check: %s (limit %08X)", g_cfg.dbgVidMem == -1 ? "the game's own, for a test" : g_cfg.dbgVidMem > 32 ? "a small card, for a test" : "off, the game runs at the resolution and settings chosen", *limit);
+}
+void VideoMemoryInstall() {
+    if (!GameCodeHook((void*)0x5c8530, (void*)&Hk_MemoryLimit, (void**)&o_MemoryLimit, "video memory check")) o_MemoryLimit = nullptr;
 }
 
 // Render scale, and a borderless window with a resolution below the desktop's: in a window the game renders at most at the desktop's size, which it takes from here. Its own
